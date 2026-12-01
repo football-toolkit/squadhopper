@@ -28,7 +28,7 @@ The screens' texts sat in two kinds of places. `src/lib/messages/auth.ts` held t
 
 ## Decision outcome
 
-Chosen option: **"next-intl without i18n routing"**. It is the only option with one API for Server and Client Components, ICU messages and typed keys, and it needs no locale in the URL.
+Chosen option: **"next-intl without i18n routing"**. Of the stable options, it is the only one with one API for Server and Client Components, ICU messages and typed keys out of the box, and it needs no locale in the URL.
 
 - **The texts** are in `messages/en.json`, one namespace per feature (`Common`, `Home`, `NotFound`, `Login`, `Logout`), with ID keys and ICU syntax. The app name stays in `src/lib/app-name.ts` and goes into messages as `{appName}`.
 - **The setup** is the plugin in `next.config.ts`, `src/i18n/request.ts`, which returns the fixed locale `en` and reads nothing from the request, and `NextIntlClientProvider` with no props in the root layout. `src/i18n/global.ts` types the keys through next-intl's `AppConfig`.
@@ -41,7 +41,7 @@ Chosen option: **"next-intl without i18n routing"**. It is the only option with 
 - Good, because texts with variable parts, plurals included, use ICU syntax instead of string building.
 - Bad, because the provider sends every message to the browser (about 1 KB today). If the file grows large, pass a subset to the provider.
 - Bad, because tests need setup: components render inside the provider, and `next-intl/server` is mocked in Vitest, where its functions throw (`src/i18n/__tests__/render-with-messages.tsx`).
-- Bad, because next-intl adds dependencies, two of them with install scripts (`@swc/core` and `@parcel/watcher`). Both are denied in `allowScripts`, and the app builds without them.
+- Bad, because next-intl adds dependencies, two of them with install scripts (`@swc/core` and `@parcel/watcher`). Both are denied in `allowScripts`, and the app builds without their scripts.
 - Bad, because argument types aren't checked: a message missing its `{appName}` argument passes the type check. Checking them needs next-intl's experimental `createMessagesDeclaration`.
 
 ### Confirmation

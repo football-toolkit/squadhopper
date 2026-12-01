@@ -66,7 +66,7 @@ Phone sizes apply below 768 px. The `md:` sizes apply from 768 px up.
 | Body text | `text-base` |
 | Small print | `text-xs text-muted-foreground` |
 
-Highlight a few words of a page title with `<span className="text-primary">`, as in "All your matches in **one place.**".
+Highlight a few words of a page title with `<span className="text-primary">`, as in "All your matches in **one place.**". The words stay in the message: mark them with `<highlight>…</highlight>` (and a line break with `<br></br>`), and the page maps the tag to the span with `t.rich`.
 
 ## Page layout
 
@@ -146,7 +146,7 @@ An invalid field gets `aria-invalid`, which the Input draws as a 1 px border in 
 
 ```tsx
 <div className="flex flex-col gap-2">
-  <Label htmlFor="email">Email</Label>
+  <Label htmlFor="email">{t("emailLabel")}</Label>
   <Input
     id="email"
     className="aria-invalid:ring-0 aria-invalid:focus-visible:ring-3 aria-invalid:focus-visible:ring-ring/50 dark:aria-invalid:border-destructive dark:aria-invalid:focus-visible:ring-ring/50"
