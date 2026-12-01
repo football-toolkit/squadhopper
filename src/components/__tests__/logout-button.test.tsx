@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 
 vi.mock("@/lib/navigation", () => ({ goTo: vi.fn(), reloadPage: vi.fn() }));
 vi.mock("@/components/error-toaster", () => ({
@@ -9,7 +9,8 @@ vi.mock("@/components/error-toaster", () => ({
 }));
 
 import { closeError, showError } from "@/components/error-toaster";
-import { authMessages } from "@/lib/messages/auth";
+import messages from "../../../messages/en.json";
+import { renderWithMessages } from "@/i18n/__tests__/render-with-messages";
 import { goTo } from "@/lib/navigation";
 import { LogoutButton } from "../logout-button";
 
@@ -42,8 +43,8 @@ afterEach(() => {
 const loggedOut = () => new Response(null, { status: 204 });
 
 test("it is an outline button with the Log out icon", () => {
-  render(<LogoutButton />);
-  const button = screen.getByRole("button", { name: authMessages.logOut });
+  renderWithMessages(<LogoutButton />);
+  const button = screen.getByRole("button", { name: messages.Logout.logOut });
   expect(button.className).toContain("border-border");
   expect(screen.getByTestId("log-out-icon")).toBeDefined();
 });
@@ -55,10 +56,10 @@ test("while pending it is disabled, shows the spinner, and ignores a second clic
       finish = () => resolve(loggedOut());
     }),
   );
-  render(<LogoutButton />);
-  fireEvent.click(screen.getByRole("button", { name: authMessages.logOut }));
+  renderWithMessages(<LogoutButton />);
+  fireEvent.click(screen.getByRole("button", { name: messages.Logout.logOut }));
   const button = await screen.findByRole("button", {
-    name: authMessages.loggingOut,
+    name: messages.Logout.loggingOut,
   });
   expect(button.hasAttribute("disabled")).toBe(true);
   expect(
@@ -72,9 +73,11 @@ test("while pending it is disabled, shows the spinner, and ignores a second clic
 
 test("it logs out with a POST to /logout, then goes to /login, keeping the pending state", async () => {
   fetchMock.mockResolvedValue(loggedOut());
-  render(<LogoutButton />);
+  renderWithMessages(<LogoutButton />);
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: authMessages.logOut }));
+    fireEvent.click(
+      screen.getByRole("button", { name: messages.Logout.logOut }),
+    );
   });
   expect(fetchMock).toHaveBeenCalledWith("/logout", {
     method: "POST",
@@ -83,14 +86,16 @@ test("it logs out with a POST to /logout, then goes to /login, keeping the pendi
   expect(goTo).toHaveBeenCalledWith("/login");
   expect(
     screen
-      .getByRole("button", { name: authMessages.loggingOut })
+      .getByRole("button", { name: messages.Logout.loggingOut })
       .hasAttribute("disabled"),
   ).toBe(true);
 });
 
 async function clickLogOut() {
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: authMessages.logOut }));
+    fireEvent.click(
+      screen.getByRole("button", { name: messages.Logout.logOut }),
+    );
   });
 }
 
@@ -116,15 +121,17 @@ test.each([
     window.addEventListener("error", onError);
     try {
       arrange();
-      render(
+      renderWithMessages(
         <Boundary>
           <LogoutButton />
         </Boundary>,
       );
       await clickLogOut();
-      expect(showError).toHaveBeenCalledWith(authMessages.logOutFailed);
+      expect(showError).toHaveBeenCalledWith(messages.Logout.logOutFailed);
       expect(goTo).not.toHaveBeenCalled();
-      const button = screen.getByRole("button", { name: authMessages.logOut });
+      const button = screen.getByRole("button", {
+        name: messages.Logout.logOut,
+      });
       expect(button.hasAttribute("disabled")).toBe(false);
       expect(screen.queryByText("boundary fallback")).toBeNull();
       expect(onError).not.toHaveBeenCalled();
@@ -145,7 +152,7 @@ test("when the session is already gone, the gate's redirect still goes to /login
     status: 0,
     type: "opaqueredirect",
   } as Response);
-  render(<LogoutButton />);
+  renderWithMessages(<LogoutButton />);
   await clickLogOut();
   expect(showError).not.toHaveBeenCalled();
   expect(goTo).toHaveBeenCalledWith("/login");
@@ -153,7 +160,7 @@ test("when the session is already gone, the gate's redirect still goes to /login
 
 test("clicking Log out again closes the last popup", async () => {
   fetchMock.mockRejectedValueOnce(new TypeError("x"));
-  render(<LogoutButton />);
+  renderWithMessages(<LogoutButton />);
   await clickLogOut();
   expect(closeError).not.toHaveBeenCalled();
 

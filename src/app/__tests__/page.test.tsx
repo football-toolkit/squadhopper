@@ -1,10 +1,12 @@
 import { expect, test } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import Page from "../page";
+import { renderWithMessages } from "@/i18n/__tests__/render-with-messages";
 import { APP_NAME } from "@/lib/app-name";
+import messages from "../../../messages/en.json";
 
 test("the home page has the heading, with one place. in volt", () => {
-  render(<Page />);
+  renderWithMessages(<Page />);
   expect(
     screen.getByRole("heading", {
       level: 1,
@@ -15,20 +17,20 @@ test("the home page has the heading, with one place. in volt", () => {
 });
 
 test("the home page shows the lead text", () => {
-  render(<Page />);
-  expect(
-    screen.getByText("Every team and every tournament on one calendar."),
-  ).toBeDefined();
+  renderWithMessages(<Page />);
+  expect(screen.getByText(messages.Home.lead)).toBeDefined();
 });
 
 test("the header shows the app name and a Log out button", () => {
-  render(<Page />);
+  renderWithMessages(<Page />);
   expect(screen.getByRole("banner").textContent).toContain(APP_NAME);
-  expect(screen.getByRole("button", { name: "Log out" })).toBeDefined();
+  expect(
+    screen.getByRole("button", { name: messages.Logout.logOut }),
+  ).toBeDefined();
 });
 
 test("Coming soon is gone, and the only link goes home", () => {
-  render(<Page />);
+  renderWithMessages(<Page />);
   expect(screen.queryByText("Coming soon")).toBeNull();
   const links = screen.getAllByRole("link");
   expect(links).toHaveLength(1);

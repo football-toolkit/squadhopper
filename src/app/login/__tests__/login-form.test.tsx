@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 
 vi.mock("../actions", () => ({ logIn: vi.fn() }));
 vi.mock("@/components/error-toaster", () => ({
@@ -13,16 +13,17 @@ import { LoginForm } from "../login-form";
 import { logIn } from "../actions";
 import { closeError, showError } from "@/components/error-toaster";
 import { goTo, reloadPage } from "@/lib/navigation";
-import { authMessages } from "@/lib/messages/auth";
+import messages from "../../../../messages/en.json";
+import { renderWithMessages } from "@/i18n/__tests__/render-with-messages";
 
 const email = () =>
-  screen.getByLabelText(authMessages.emailLabel) as HTMLInputElement;
+  screen.getByLabelText(messages.Login.emailLabel) as HTMLInputElement;
 const password = () =>
-  screen.getByLabelText(authMessages.passwordLabel) as HTMLInputElement;
+  screen.getByLabelText(messages.Login.passwordLabel) as HTMLInputElement;
 const type = (el: HTMLElement, value: string) =>
   fireEvent.change(el, { target: { value } });
 const click = (el: HTMLElement) => fireEvent.click(el);
-const button = () => screen.getByRole("button", { name: authMessages.logIn });
+const button = () => screen.getByRole("button", { name: messages.Login.logIn });
 
 beforeEach(() => {
   vi.mocked(logIn).mockReset();
@@ -33,21 +34,21 @@ beforeEach(() => {
 });
 
 test("the form is built for browsers and password managers", () => {
-  const { container } = render(<LoginForm />);
+  const { container } = renderWithMessages(<LoginForm />);
   expect(container.querySelector("form")?.noValidate).toBe(true);
   expect(email().type).toBe("email");
   expect(email().autocomplete).toBe("email");
   expect(password().type).toBe("password");
   expect(password().autocomplete).toBe("current-password");
-  expect(button().textContent).toContain(authMessages.logIn);
+  expect(button().textContent).toContain(messages.Login.logIn);
   expect(screen.getByTestId("log-in-icon")).toBeDefined();
 });
 
 test("both empty: shows both messages, marks the fields and focuses Email", async () => {
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   click(button());
-  const emailMsg = screen.getByText(authMessages.emailMissing);
-  const passwordMsg = screen.getByText(authMessages.passwordMissing);
+  const emailMsg = screen.getByText(messages.Login.emailMissing);
+  const passwordMsg = screen.getByText(messages.Login.passwordMissing);
   expect(email().getAttribute("aria-invalid")).toBe("true");
   expect(password().getAttribute("aria-invalid")).toBe("true");
   expect(email().getAttribute("aria-describedby")).toBe(emailMsg.id);
@@ -57,9 +58,9 @@ test("both empty: shows both messages, marks the fields and focuses Email", asyn
 });
 
 test("a field error has a decorative icon and small-print text", () => {
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   click(button());
-  const msg = screen.getByText(authMessages.emailMissing);
+  const msg = screen.getByText(messages.Login.emailMissing);
   expect(msg.classList.contains("text-xs")).toBe(true);
   expect(msg.classList.contains("text-destructive")).toBe(true);
   const icon = msg.querySelector('[data-testid="field-error-icon"]');
@@ -69,7 +70,7 @@ test("a field error has a decorative icon and small-print text", () => {
 });
 
 test("an invalid field shows a full-strength 1 px border and no ring", () => {
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   click(button());
   const classes = Array.from(email().classList);
   expect(classes).toContain("aria-invalid:ring-0");
@@ -83,21 +84,21 @@ test("an invalid field shows a full-strength 1 px border and no ring", () => {
 });
 
 test("an email without a domain shows only the invalid-email message", async () => {
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   type(email(), "ana.example");
   type(password(), "secret");
   click(button());
-  expect(screen.getByText(authMessages.emailInvalid)).toBeDefined();
-  expect(screen.queryByText(authMessages.passwordMissing)).toBeNull();
+  expect(screen.getByText(messages.Login.emailInvalid)).toBeDefined();
+  expect(screen.queryByText(messages.Login.passwordMissing)).toBeNull();
 });
 
 test("typing in a field clears only its message", async () => {
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   click(button());
   type(email(), "a");
-  expect(screen.queryByText(authMessages.emailMissing)).toBeNull();
+  expect(screen.queryByText(messages.Login.emailMissing)).toBeNull();
   expect(email().getAttribute("aria-invalid")).toBeNull();
-  expect(screen.getByText(authMessages.passwordMissing)).toBeDefined();
+  expect(screen.getByText(messages.Login.passwordMissing)).toBeDefined();
   expect(password().getAttribute("aria-invalid")).toBe("true");
 });
 
@@ -110,11 +111,13 @@ test("while pending the controls are disabled and a second click does nothing", 
       settle = resolve;
     }),
   );
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   type(email(), "ana@example.com");
   type(password(), "secret");
   click(button());
-  const pending = screen.getByRole("button", { name: authMessages.loggingIn });
+  const pending = screen.getByRole("button", {
+    name: messages.Login.loggingIn,
+  });
   expect((pending as HTMLButtonElement).disabled).toBe(true);
   expect(email().disabled).toBe(true);
   expect(password().disabled).toBe(true);
@@ -128,7 +131,7 @@ test("while pending the controls are disabled and a second click does nothing", 
 
 test("success goes to the home page, replacing the history entry", async () => {
   vi.mocked(logIn).mockResolvedValue({ ok: true });
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   type(email(), "ana@example.com");
   type(password(), "secret");
   click(button());
@@ -142,13 +145,13 @@ test("wrong credentials: popup, email kept, password cleared, controls enabled",
     ok: false,
     code: "invalid_credentials",
   });
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   type(email(), "ana@example.com");
   type(password(), "secret");
   click(button());
   await waitFor(() =>
     expect(showError).toHaveBeenCalledWith(
-      authMessages.errors.invalid_credentials,
+      messages.Login.errors.invalid_credentials,
     ),
   );
   expect(email().value).toBe("ana@example.com");
@@ -163,7 +166,7 @@ test("every click closes the last popup, even when the field check stops it", as
     ok: false,
     code: "invalid_credentials",
   });
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   type(email(), "ana@example.com");
   type(password(), "secret");
   click(button());
@@ -171,17 +174,17 @@ test("every click closes the last popup, even when the field check stops it", as
   await waitFor(() => expect(button().hasAttribute("disabled")).toBe(false));
   click(button());
   expect(closeError).toHaveBeenCalledWith("t1");
-  expect(screen.getByText(authMessages.passwordMissing)).toBeDefined();
+  expect(screen.getByText(messages.Login.passwordMissing)).toBeDefined();
 });
 
 test("unavailable keeps both values", async () => {
   vi.mocked(logIn).mockResolvedValue({ ok: false, code: "unavailable" });
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   type(email(), "ana@example.com");
   type(password(), "secret");
   click(button());
   await waitFor(() =>
-    expect(showError).toHaveBeenCalledWith(authMessages.errors.unavailable),
+    expect(showError).toHaveBeenCalledWith(messages.Login.errors.unavailable),
   );
   expect(email().value).toBe("ana@example.com");
   expect(password().value).toBe("secret");
@@ -189,19 +192,19 @@ test("unavailable keeps both values", async () => {
 
 test("a thrown action is treated as unavailable", async () => {
   vi.mocked(logIn).mockRejectedValue(new Error("network"));
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   type(email(), "ana@example.com");
   type(password(), "secret");
   click(button());
   await waitFor(() =>
-    expect(showError).toHaveBeenCalledWith(authMessages.errors.unavailable),
+    expect(showError).toHaveBeenCalledWith(messages.Login.errors.unavailable),
   );
   expect(password().value).toBe("secret");
 });
 
 test("a login page from an older build reloads instead of showing a popup", async () => {
   vi.mocked(logIn).mockRejectedValue(new UnrecognizedActionError("old build"));
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   type(email(), "ana@example.com");
   type(password(), "secret");
   click(button());
@@ -211,7 +214,7 @@ test("a login page from an older build reloads instead of showing a popup", asyn
 
 test("Enter in the password field submits once", async () => {
   vi.mocked(logIn).mockResolvedValue({ ok: true });
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   type(email(), "ana@example.com");
   type(password(), "secret");
   fireEvent.submit(password().form!);
@@ -220,7 +223,7 @@ test("Enter in the password field submits once", async () => {
 
 test("spaces in the password reach the action unchanged", async () => {
   vi.mocked(logIn).mockResolvedValue({ ok: true });
-  render(<LoginForm />);
+  renderWithMessages(<LoginForm />);
   type(email(), " ana@example.com ");
   type(password(), "  pass word  ");
   click(button());
