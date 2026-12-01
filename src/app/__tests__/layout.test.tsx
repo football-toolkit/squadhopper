@@ -33,17 +33,17 @@ test("the root element is dark and carries both font variables", () => {
   }
 });
 
-type Element = ReactElement<{ children: unknown }>;
+type JsxElement = ReactElement<{ children: unknown }>;
 
 test("the body wraps the page, the popups and the bfcache reload in the messages provider", () => {
   const page = <main />;
-  const html = RootLayout({ children: page } as LayoutProps<"/">) as Element;
-  const body = html.props.children as Element;
-  const provider = body.props.children as Element;
+  const html = RootLayout({ children: page } as LayoutProps<"/">) as JsxElement;
+  const body = html.props.children as JsxElement;
+  const provider = body.props.children as JsxElement;
   expect(provider.type).toBe(NextIntlClientProvider);
   // With no props, the provider sends every message to Client Components.
   expect(Object.keys(provider.props)).toEqual(["children"]);
-  const [first, toaster, reload] = provider.props.children as Element[];
+  const [first, toaster, reload] = provider.props.children as JsxElement[];
   expect(first).toBe(page);
   expect(toaster.type).toBe(ErrorToaster);
   expect(reload.type).toBe(BfcacheReload);
