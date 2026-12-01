@@ -1,6 +1,7 @@
 import { createTranslator } from "next-intl";
 import { expect, test } from "vitest";
 import messages from "../en.json";
+import { APP_NAME } from "@/lib/app-name";
 
 // Formatted through next-intl, so the tests also catch ICU syntax that would
 // change the text, such as an apostrophe that starts quoted text.
@@ -27,4 +28,8 @@ test("the logout error message is the agreed text", () => {
 
 test("apostrophes print as written", () => {
   expect(t("NotFound.lead")).toBe("This page doesn't exist or has moved.");
+});
+
+test("the home link is named after the app", () => {
+  expect(t("Common.homeLink", { appName: APP_NAME })).toBe(`${APP_NAME} home`);
 });
