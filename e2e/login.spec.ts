@@ -1,21 +1,21 @@
 import { expect, test, type Page } from "@playwright/test";
 import { TEST_USER } from "../src/lib/auth/test-user";
-import { authMessages } from "../src/lib/messages/auth";
+import messages from "../messages/en.json";
 import { logIn } from "./helpers/log-in";
 
 // These tests start logged out.
 test.use({ storageState: { cookies: [], origins: [] } });
 
 function emailField(page: Page) {
-  return page.getByLabel(authMessages.emailLabel, { exact: true });
+  return page.getByLabel(messages.Login.emailLabel, { exact: true });
 }
 
 function passwordField(page: Page) {
-  return page.getByLabel(authMessages.passwordLabel, { exact: true });
+  return page.getByLabel(messages.Login.passwordLabel, { exact: true });
 }
 
 function logInButton(page: Page) {
-  return page.getByRole("button", { name: authMessages.logIn });
+  return page.getByRole("button", { name: messages.Login.logIn });
 }
 
 function homeHeading(page: Page) {
@@ -39,8 +39,8 @@ test("the login screen isn't stored by the browser", async ({ page }) => {
 test("empty fields show both messages", async ({ page }) => {
   await page.goto("/login");
   await logInButton(page).click();
-  await expect(page.getByText(authMessages.emailMissing)).toBeVisible();
-  await expect(page.getByText(authMessages.passwordMissing)).toBeVisible();
+  await expect(page.getByText(messages.Login.emailMissing)).toBeVisible();
+  await expect(page.getByText(messages.Login.passwordMissing)).toBeVisible();
 });
 
 test("a wrong password shows a popup that stays until closed", async ({
@@ -56,7 +56,7 @@ test("a wrong password shows a popup that stays until closed", async ({
   // The visible popup is the alertdialog. The alert is a hidden copy of the
   // text for screen readers, and the popup stays aria-hidden until focused.
   const popup = page.getByRole("alertdialog", { includeHidden: true });
-  await expect(popup).toContainText(authMessages.errors.invalid_credentials);
+  await expect(popup).toContainText(messages.Login.errors.invalid_credentials);
   await expect(popup).toBeVisible();
 
   // Base UI's default would close it after 5 seconds. A closing popup is
@@ -70,7 +70,7 @@ test("a wrong password shows a popup that stays until closed", async ({
   await expect(passwordField(page)).toHaveValue("");
 
   await popup
-    .getByRole("button", { name: authMessages.close, includeHidden: true })
+    .getByRole("button", { name: messages.Common.close, includeHidden: true })
     .click();
   await expect(popup).toBeHidden();
 });
@@ -82,12 +82,12 @@ test("the popup's Close button works with the keyboard", async ({ page }) => {
   await logInButton(page).click();
 
   const popup = page.getByRole("alertdialog", { includeHidden: true });
-  await expect(popup).toContainText(authMessages.errors.invalid_credentials);
+  await expect(popup).toContainText(messages.Login.errors.invalid_credentials);
 
   // Tab from the page until focus lands on Close inside the popup. The popup
   // can come before or after the form in the tab order, so allow a few presses.
   const close = popup.getByRole("button", {
-    name: authMessages.close,
+    name: messages.Common.close,
     includeHidden: true,
   });
   for (let presses = 0; presses < 10; presses++) {
