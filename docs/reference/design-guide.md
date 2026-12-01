@@ -190,7 +190,7 @@ The error popup tells the user that something went wrong, and stays until they c
 - **Look:** one row, everything vertically centred (`flex items-center gap-3`, `py-1 pr-1 pl-4`), on `bg-surface` with a 1 px `border-destructive`, `rounded-xl` and `shadow-2xl`. The `CircleAlert` icon is `size-5 text-destructive`, the message is `flex-1 text-sm font-semibold text-foreground`, and the close button is a ghost icon button named "Close" (`size-11 text-muted-foreground hover:text-foreground`) with an `X` icon (`size-4.5`).
 - **Place:** on phones, across the top, 12 px from the top and each side (`top-3 inset-x-3`). From 768 px up (`md:`), top right, 24 px from the top and the right edge, 400 px wide (`md:top-6 md:right-6 md:left-auto md:w-100`). These replace the generated viewport's bottom placement, `max-w-sm` and `sm:` classes in `toast.tsx`. The whole popup slides down from above and fades in, and slides back up and fades out when it closes. The slide runs on the Toast root (`data-starting-style` and `data-ending-style` with `-translate-y-full` and `opacity-0`), because Base UI waits only for the root's animations before it removes the popup. The slide is off when the system asks for reduced motion (`motion-reduce:transition-none`).
 - **`destructive` is only for errors.** A popup for anything else needs a new decision.
-- Take its message from `src/lib/messages/auth.ts` or a file like it, never from a library's own error text.
+- Take its message from `messages/en.json`, never from a library's own error text.
 
 ## Do and don't
 
