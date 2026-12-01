@@ -2,7 +2,7 @@
 
 Issue: #64 (Task). Branch and change key: `64-i18n-messages`.
 
-Status: waiting for the owner's review.
+Status: approved by the owner on 2026-12-01.
 
 ## Intent
 
