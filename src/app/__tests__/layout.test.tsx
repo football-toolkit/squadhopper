@@ -1,5 +1,9 @@
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { expect, test, vi } from "vitest";
 import RootLayout, { metadata, viewport } from "../layout";
+import { BfcacheReload } from "@/components/bfcache-reload";
+import { ErrorToaster } from "@/components/error-toaster";
 import { APP_NAME } from "@/lib/app-name";
 
 // next/font only works inside the Next.js build, so each font returns a fixed class.
@@ -27,4 +31,20 @@ test("the root element is dark and carries both font variables", () => {
   ]) {
     expect(classes).toContain(c);
   }
+});
+
+type Element = ReactElement<{ children: unknown }>;
+
+test("the body wraps the page, the popups and the bfcache reload in the messages provider", () => {
+  const page = <main />;
+  const html = RootLayout({ children: page } as LayoutProps<"/">) as Element;
+  const body = html.props.children as Element;
+  const provider = body.props.children as Element;
+  expect(provider.type).toBe(NextIntlClientProvider);
+  // With no props, the provider sends every message to Client Components.
+  expect(Object.keys(provider.props)).toEqual(["children"]);
+  const [first, toaster, reload] = provider.props.children as Element[];
+  expect(first).toBe(page);
+  expect(toaster.type).toBe(ErrorToaster);
+  expect(reload.type).toBe(BfcacheReload);
 });
