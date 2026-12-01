@@ -64,8 +64,8 @@ A throwaway copy of this branch, not committed, with next-intl 4.16.2, both scri
 
 - `npm ci` ran no script from `@swc/core` or `@parcel/watcher`, and warned only about `unrs-resolver`.
 - `next build` listed `/`, `/_not-found` and `/login` as static (○) and `/logout` as dynamic (ƒ), as on `main`.
-- The prerendered HTML had the titles `SquadHopper`, `Page not found · SquadHopper` and `Log in · SquadHopper`, and the texts.
-- `next start` with a mock session: an unknown URL answered 404 with `Page not found · SquadHopper`, and the header link was named `SquadHopper home`.
+- The prerendered HTML had the titles `<app name>`, `Page not found · <app name>` and `Log in · <app name>`, and the texts.
+- `next start` with a mock session: an unknown URL answered 404 with `Page not found · <app name>`, and the header link was named `<app name> home`.
 - `messages/en.json` is about 1 KB.
 
 An earlier spike, on 4.15.3 and 4.16.2, showed in Vitest that a component renders inside the provider and fails without it, that `generateMetadata` works once `next-intl/server` is mocked with `createTranslator`, and that `npm run typecheck` rejects an unknown key and `` t(`errors.${code}`) `` when a code has no message, but not a missing argument.
@@ -195,7 +195,7 @@ Both rich headings use the same two tags, so one small `const` in each page (or 
 
 - `npm test`, `npm run lint`, `npm run typecheck`, `npm run format:check` and `npm run build` pass on Node 26, and CI's end-to-end tests pass.
 - The build output lists `/`, `/login` and `/_not-found` as static (○).
-- `next start` with `APP_ENV=local` and a mock session: an unknown URL answers 404 with `Page not found · SquadHopper`.
+- `next start` with `APP_ENV=local` and a mock session: an unknown URL answers 404 with `Page not found · <app name>`.
 - **Reads as before:** the visible text, the `<title>` and the `aria-label`s of `/`, `/login` and the 404 page in the prerendered HTML are the same as on `main` (compare a build of `main` with one of the branch).
 - **Typecheck guard:** a throwaway edit, removing `Login.errors.unavailable` and adding `t("nope")`, makes `npm run typecheck` fail. Reverted before committing.
 - A search of `src/` for string literals in JSX and in `aria-label` and `title` props finds none, apart from the app name, test files and `src/components/ui/`.
