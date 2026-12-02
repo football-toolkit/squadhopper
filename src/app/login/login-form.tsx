@@ -17,8 +17,6 @@ import { Field } from "./field";
 
 export function LoginForm() {
   const t = useTranslations("Login");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<LoginFieldErrors>({});
   const [isPending, startTransition] = useTransition();
   // After a successful login the page is about to be replaced: stay pending.
@@ -38,7 +36,12 @@ export function LoginForm() {
       lastPopup.current = null;
     }
 
-    const checked = validateLogin({ email, password });
+    // Read the fields, not state: text typed before the page has loaded
+    // never reaches onChange, but it's in the fields.
+    const checked = validateLogin({
+      email: emailRef.current?.value ?? "",
+      password: passwordRef.current?.value ?? "",
+    });
     if (!checked.ok) {
       setErrors(checked.errors);
       (checked.errors.email ? emailRef : passwordRef).current?.focus();
@@ -69,7 +72,9 @@ export function LoginForm() {
         goTo("/", { replace: true });
         return;
       }
-      if (code === "invalid_credentials") setPassword("");
+      if (code === "invalid_credentials" && passwordRef.current) {
+        passwordRef.current.value = "";
+      }
       lastPopup.current = showError(t(`errors.${code}`));
     });
   }
@@ -82,12 +87,10 @@ export function LoginForm() {
         type="email"
         autoComplete="email"
         placeholder={t("emailPlaceholder")}
-        value={email}
         disabled={busy}
         error={errors.email && t(errors.email)}
         inputRef={emailRef}
-        onChange={(value) => {
-          setEmail(value);
+        onChange={() => {
           setErrors((prev) => ({ ...prev, email: undefined }));
         }}
       />
@@ -97,12 +100,10 @@ export function LoginForm() {
         type="password"
         autoComplete="current-password"
         placeholder={t("passwordPlaceholder")}
-        value={password}
         disabled={busy}
         error={errors.password && t(errors.password)}
         inputRef={passwordRef}
-        onChange={(value) => {
-          setPassword(value);
+        onChange={() => {
           setErrors((prev) => ({ ...prev, password: undefined }));
         }}
       />
