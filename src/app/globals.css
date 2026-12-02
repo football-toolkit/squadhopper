@@ -73,4 +73,10 @@
   html {
     @apply font-sans;
   }
+  /* Tailwind v4 no longer gives buttons the hand cursor. Base UI marks some
+     disabled buttons with aria-disabled instead of the disabled attribute. */
+  button:not(:disabled, [aria-disabled="true"]),
+  [role="button"]:not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
+  }
 }

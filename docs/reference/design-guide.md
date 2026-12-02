@@ -140,6 +140,10 @@ The login screen has no header. Its card is narrower than the home card: `w-full
 
 The header's Log out button is shadcn/ui's Button with `variant="outline" size="sm"`, an icon and a label. It's not the main button, so it has no volt. A page's main button stays the one volt button.
 
+## Button cursor
+
+A button that can be clicked shows the hand cursor (`cursor: pointer`); a disabled one doesn't. Tailwind CSS v4 no longer does this, so one rule in the base layer of `src/app/globals.css` sets it for every `<button>` and `role="button"` element, the ones shadcn/ui adds later included. It skips buttons with the `disabled` attribute and those marked `aria-disabled="true"`, which Base UI uses instead of `disabled` for some buttons. Never add `cursor-pointer` to a single button. Links styled as buttons are `<a>` elements, which already show the hand.
+
 ## Field error
 
 An invalid field gets `aria-invalid`, which the Input draws as a 1 px border in the error color and no red ring. The generated Input adds a red ring and, under `.dark`, a half-strength border, so the field adds `aria-invalid:ring-0 dark:aria-invalid:border-destructive` to cancel them (tailwind-merge drops the generated classes). The keyboard focus ring stays: `aria-invalid:focus-visible:ring-3 aria-invalid:focus-visible:ring-ring/50 dark:aria-invalid:focus-visible:ring-ring/50` give a focused invalid field the normal light ring, never the red one. The `dark:` one is needed because the generated `dark:aria-invalid:ring-destructive/40` has higher specificity. The label, the field and the message form a column with `gap-2` (8 px). The message goes right under the field: `flex items-center gap-1.5 text-xs text-destructive`, with a decorative `CircleAlert` icon (`size-3.5`, `aria-hidden`) before the text. The field's `aria-describedby` points to the message. Typing in the field clears that field's message. On submit, focus moves to the first invalid field.
@@ -177,6 +181,7 @@ It's `aria-hidden` because the button's visible label, such as "Logging in…", 
 While an action runs, the button that started it:
 
 - is `disabled`, which dims it (`disabled:opacity-50`) and stops clicks (`disabled:pointer-events-none`)
+- shows no hand cursor (see "Button cursor")
 - replaces its icon with the Spinner
 - changes its label to the "…ing" form, such as "Logging in…" or "Logging out…"
 
