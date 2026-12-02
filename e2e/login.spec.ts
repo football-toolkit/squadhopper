@@ -116,13 +116,30 @@ test("an email typed before the page has loaded is kept", async ({ page }) => {
   await emailField(page).fill(TEST_USER.email);
   await passwordField(page).fill(`${TEST_USER.password}-wrong`);
   releaseScripts();
-  // Load waits for the scripts. React replays a click made before it's ready.
+  // Load waits for the scripts, so React has started. A click then makes it
+  // finish hydrating before it handles the click.
   await page.waitForLoadState("load");
   await logInButton(page).click();
 
   const popup = page.getByRole("alertdialog", { includeHidden: true });
   await expect(popup).toContainText(messages.Login.errors.invalid_credentials);
   await expect(page.getByText(messages.Login.emailMissing)).toBeHidden();
+});
+
+// Before the scripts run, Log in submits the form the browser's own way, to
+// the same address. The details must never end up in it.
+test("Log in before the page has loaded keeps the details out of the address", async ({
+  page,
+}) => {
+  await page.route("**/_next/static/**/*.js", (route) => route.abort());
+  await page.goto("/login", { waitUntil: "domcontentloaded" });
+  await emailField(page).fill(TEST_USER.email);
+  await passwordField(page).fill(TEST_USER.password);
+  await logInButton(page).click();
+  await page.waitForURL(/\/login\?/);
+
+  expect(page.url()).not.toContain(encodeURIComponent(TEST_USER.email));
+  expect(page.url()).not.toContain(TEST_USER.password);
 });
 
 test("correct details open the home page", async ({ page }) => {

@@ -36,12 +36,11 @@ export function LoginForm() {
       lastPopup.current = null;
     }
 
-    // Read from the form, not from state: text typed before the page has
-    // loaded never reaches onChange, but it's in the fields.
-    const data = new FormData(event.currentTarget);
+    // Read the fields, not state: text typed before the page has loaded
+    // never reaches onChange, but it's in the fields.
     const checked = validateLogin({
-      email: String(data.get("email") ?? ""),
-      password: String(data.get("password") ?? ""),
+      email: emailRef.current?.value ?? "",
+      password: passwordRef.current?.value ?? "",
     });
     if (!checked.ok) {
       setErrors(checked.errors);
@@ -84,7 +83,6 @@ export function LoginForm() {
     <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
       <Field
         id="email"
-        name="email"
         label={t("emailLabel")}
         type="email"
         autoComplete="email"
@@ -98,7 +96,6 @@ export function LoginForm() {
       />
       <Field
         id="password"
-        name="password"
         label={t("passwordLabel")}
         type="password"
         autoComplete="current-password"

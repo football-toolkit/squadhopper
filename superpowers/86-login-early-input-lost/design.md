@@ -24,10 +24,11 @@ The issue is accurate.
 
 ## Decision
 
-Make both fields uncontrolled and read them from the form when Log in is pressed.
+Make both fields uncontrolled and read them when Log in is pressed.
 
-- `Field` drops `value`, takes a `name`, and passes it to the `Input`. Its `onChange` stays, so typing still clears that field's message.
-- `LoginForm` drops the `email` and `password` state. `onSubmit` reads both with `new FormData(event.currentTarget)` and validates them as before.
+- `Field` drops `value`. Its `onChange` stays, so typing still clears that field's message.
+- `LoginForm` drops the `email` and `password` state. `onSubmit` reads both through the refs it already has (`emailRef.current.value`, `passwordRef.current.value`) and validates them as before.
+- The inputs get no `name`. The form has no `action` or `method`, so a submit before the scripts run is the browser's own GET to the same address. With named inputs that GET would put the email and password in the address bar, history and server logs. The final review caught this when the first version read the fields with `FormData`, which needs names. That's why the refs are used, not `FormData` as React's docs suggest.
 - After `invalid_credentials`, the password is emptied through its existing ref (`passwordRef.current.value = ""`), as the state did before.
 
 What's on screen is now always what gets checked and sent, however early it was typed, in every browser. Nothing else changes: the same messages, focus moves, popups and disabled state.
@@ -37,4 +38,5 @@ Rejected: copying the DOM values into state in an effect after hydration. It pat
 ## Tests
 
 - End-to-end, `e2e/login.spec.ts`: "an email typed before the page has loaded is kept". It holds the page's scripts, opens `/login` without waiting for load, types the email and a wrong password, lets the scripts through, and presses Log in. It expects the "Wrong email or password." popup and no "Enter your email". It fails today with "Enter your email" and passes once the form reads the fields. It runs against the mock and Supabase alike.
+- End-to-end, `e2e/login.spec.ts`: "Log in before the page has loaded keeps the details out of the address". It blocks the scripts, types both fields and presses Log in, then expects the address not to contain them. It failed with the named inputs (`/login?email=…&password=…`).
 - Unit, `src/app/login/__tests__/login-form.test.tsx`: the existing tests keep passing. They type with `fireEvent.change`, which sets the DOM value and fires `onChange`, the same way a person does.

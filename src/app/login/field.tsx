@@ -5,7 +5,6 @@ import { Label } from "@/components/ui/label";
 
 type FieldProps = {
   id: string;
-  name: string;
   label: string;
   type: "email" | "password";
   autoComplete: string;
@@ -18,11 +17,11 @@ type FieldProps = {
 };
 
 // A labelled input with its error message, as on the login screen. It is
-// uncontrolled: the form reads its value on submit, so text typed before the
-// page has loaded counts too.
+// uncontrolled: the form reads its value through inputRef on submit, so text
+// typed before the page has loaded counts too. It has no name, so a submit
+// before then never puts the details in the address.
 export function Field({
   id,
-  name,
   label,
   type,
   autoComplete,
@@ -38,7 +37,6 @@ export function Field({
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
-        name={name}
         ref={inputRef}
         type={type}
         autoComplete={autoComplete}
