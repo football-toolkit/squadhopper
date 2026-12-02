@@ -9,7 +9,6 @@ type FieldProps = {
   type: "email" | "password";
   autoComplete: string;
   placeholder: string;
-  value: string;
   disabled: boolean;
   /** The message under the field; the field is outlined while it's set. */
   error: string | undefined;
@@ -17,14 +16,16 @@ type FieldProps = {
   onChange: (value: string) => void;
 };
 
-// A labelled input with its error message, as on the login screen.
+// A labelled input with its error message, as on the login screen. It is
+// uncontrolled: the form reads its value through inputRef on submit, so text
+// typed before the page has loaded counts too. It has no name, so a submit
+// before then never puts the details in the address.
 export function Field({
   id,
   label,
   type,
   autoComplete,
   placeholder,
-  value,
   disabled,
   error,
   inputRef,
@@ -40,7 +41,6 @@ export function Field({
         type={type}
         autoComplete={autoComplete}
         placeholder={placeholder}
-        value={value}
         disabled={disabled}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
