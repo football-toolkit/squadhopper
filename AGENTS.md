@@ -10,9 +10,9 @@ The app is built with Next.js on Node 26. Setup steps are in `README.md`.
 - `npm run build`: build the app for production
 - `npm test`: run the unit tests once
 - `npm run test:e2e`: run the end-to-end tests in Chromium and WebKit against the production build. It needs the Playwright browsers (see the [how-to guide](docs/how-to/development-workflow.md#end-to-end-tests)) and, locally, an `.env.local` copied from `.env.example`. CI always runs them.
-- `npm run lint`: lint `src/`, `e2e/` and the config files
+- `npm run lint`: lint `src/`, `messages/`, `e2e/` and the config files
 - `npm run typecheck`: check the TypeScript types
-- `npm run format`: format `src/`, `e2e/` and the config files
+- `npm run format`: format `src/`, `messages/`, `e2e/` and the config files
 - `npm run format:check`: check the formatting without changing files
 
 Before committing, run `npm test`, `npm run lint`, `npm run typecheck`, `npm run format:check` and `npm run build`. All must pass.
@@ -102,6 +102,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `<type>: <subj
 - CI is where the end-to-end tests always run. A flaky test, one that fails and then passes with no change, is fixed or gets an issue right away. Never re-run it until it passes.
 - Next.js changes fast. Before writing Next.js code, check the docs for the installed version in `node_modules/next/dist/docs/`.
 - Style with Tailwind classes and the theme variables in `src/app/globals.css`, with no one-off colors, fonts or spacing. Add a shadcn/ui component with `npx shadcn add <name>` when a screen first needs it, then run `npm run format`. The `cn()` helper lives at `@/lib/utils`.
+- Put every text the screens show, accessible names and page titles included, in `messages/en.json`, under the feature's namespace, with an ID as its key and ICU syntax for variable parts. Never write it into the code. The app name is the one exception: it stays in `src/lib/app-name.ts` and goes into messages as `{appName}`. Texts in generated shadcn/ui components are exempt, and a screen that shows one passes its own.
 - Update `README.md` and `AGENTS.md` when setup steps or conventions change.
 
 ## Business specs

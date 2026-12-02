@@ -1,0 +1,39 @@
+{
+  "Common": {
+    "close": "Close",
+    "homeLink": "{appName} home"
+  },
+  "Home": {
+    "heading": "All your matches <br></br>in <highlight>one place.</highlight>",
+    "lead": "Every team and every tournament on one calendar."
+  },
+  "NotFound": {
+    "title": "Page not found · {appName}",
+    "heading": "<highlight>404</highlight> <br></br>Page not found.",
+    "lead": "This page doesn't exist or has moved.",
+    "backHome": "Back to home"
+  },
+  "Login": {
+    "title": "Log in · {appName}",
+    "tagline": "All your matches in one place.",
+    "signUpsClosed": "Sign-ups are closed.",
+    "emailLabel": "Email",
+    "emailPlaceholder": "you@example.com",
+    "passwordLabel": "Password",
+    "passwordPlaceholder": "••••••••",
+    "logIn": "Log in",
+    "loggingIn": "Logging in…",
+    "emailMissing": "Enter your email",
+    "emailInvalid": "Enter a valid email address",
+    "passwordMissing": "Enter your password",
+    "errors": {
+      "invalid_credentials": "Wrong email or password.",
+      "unavailable": "Can't log in right now. Try again in a few minutes."
+    }
+  },
+  "Logout": {
+    "logOut": "Log out",
+    "loggingOut": "Logging out…",
+    "logOutFailed": "Can't log out right now. Try again."
+  }
+}

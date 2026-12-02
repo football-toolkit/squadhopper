@@ -34,6 +34,7 @@ Every important choice in this repo, **why** it was made, and which alternatives
 | [0018](0018-pick-the-auth-service-with-app-env.md) | Pick the auth service with `APP_ENV`, and a mock outside production |
 | [0019](0019-test-login-against-a-temporary-supabase-in-ci.md) | Test login against a temporary Supabase in CI |
 | [0020](0020-show-popups-with-base-ui-toast.md) | Show popups with Base UI Toast |
+| [0022](0022-keep-screen-texts-in-next-intl-messages.md) | Keep screen texts in next-intl messages, in one English file |
 
 ## Writing a new ADR
 

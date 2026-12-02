@@ -2,6 +2,7 @@
 
 import { LogIn } from "lucide-react";
 import { unstable_isUnrecognizedActionError } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useRef, useState, useTransition } from "react";
 import type { FormEvent } from "react";
 import { closeError, showError } from "@/components/error-toaster";
@@ -10,12 +11,12 @@ import { Spinner } from "@/components/ui/spinner";
 import type { AuthErrorCode } from "@/lib/auth/types";
 import type { LoginFieldErrors } from "@/lib/auth/validate-login";
 import { validateLogin } from "@/lib/auth/validate-login";
-import { authMessages } from "@/lib/messages/auth";
 import { goTo, reloadPage } from "@/lib/navigation";
 import { logIn } from "./actions";
 import { Field } from "./field";
 
 export function LoginForm() {
+  const t = useTranslations("Login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<LoginFieldErrors>({});
@@ -69,7 +70,7 @@ export function LoginForm() {
         return;
       }
       if (code === "invalid_credentials") setPassword("");
-      lastPopup.current = showError(authMessages.errors[code]);
+      lastPopup.current = showError(t(`errors.${code}`));
     });
   }
 
@@ -77,13 +78,13 @@ export function LoginForm() {
     <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
       <Field
         id="email"
-        label={authMessages.emailLabel}
+        label={t("emailLabel")}
         type="email"
         autoComplete="email"
-        placeholder={authMessages.emailPlaceholder}
+        placeholder={t("emailPlaceholder")}
         value={email}
         disabled={busy}
-        error={errors.email && authMessages[errors.email]}
+        error={errors.email && t(errors.email)}
         inputRef={emailRef}
         onChange={(value) => {
           setEmail(value);
@@ -92,13 +93,13 @@ export function LoginForm() {
       />
       <Field
         id="password"
-        label={authMessages.passwordLabel}
+        label={t("passwordLabel")}
         type="password"
         autoComplete="current-password"
-        placeholder={authMessages.passwordPlaceholder}
+        placeholder={t("passwordPlaceholder")}
         value={password}
         disabled={busy}
-        error={errors.password && authMessages[errors.password]}
+        error={errors.password && t(errors.password)}
         inputRef={passwordRef}
         onChange={(value) => {
           setPassword(value);
@@ -116,12 +117,12 @@ export function LoginForm() {
               aria-hidden="true"
               className="motion-reduce:animate-none"
             />
-            {authMessages.loggingIn}
+            {t("loggingIn")}
           </>
         ) : (
           <>
             <LogIn data-testid="log-in-icon" aria-hidden="true" />
-            {authMessages.logIn}
+            {t("logIn")}
           </>
         )}
       </Button>
