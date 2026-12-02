@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { TEST_USER, UNAVAILABLE_EMAIL } from "../src/lib/auth/test-user";
-import { authMessages } from "../src/lib/messages/auth";
+import messages from "../messages/en.json";
 import { logIn } from "./helpers/log-in";
 
 // Buttons that can be clicked show the hand cursor; disabled and busy ones
@@ -27,9 +27,9 @@ async function holdPost(
 
 async function fillLogin(page: Page, email: string): Promise<void> {
   await page.goto("/login");
-  await page.getByLabel(authMessages.emailLabel, { exact: true }).fill(email);
+  await page.getByLabel(messages.Login.emailLabel, { exact: true }).fill(email);
   await page
-    .getByLabel(authMessages.passwordLabel, { exact: true })
+    .getByLabel(messages.Login.passwordLabel, { exact: true })
     .fill(TEST_USER.password);
 }
 
@@ -37,12 +37,12 @@ test("Log in shows the hand, and doesn't while logging in", async ({
   page,
 }) => {
   await fillLogin(page, TEST_USER.email);
-  const logInButton = page.getByRole("button", { name: authMessages.logIn });
+  const logInButton = page.getByRole("button", { name: messages.Login.logIn });
   await expect(logInButton).toHaveCSS("cursor", "pointer");
 
   const { held: heldLogin } = await holdPost(page, "**/login");
   await logInButton.click();
-  const busy = page.getByRole("button", { name: authMessages.loggingIn });
+  const busy = page.getByRole("button", { name: messages.Login.loggingIn });
   await expect(busy).toBeDisabled();
   await expect(busy).not.toHaveCSS("cursor", "pointer");
   await (await heldLogin).abort();
@@ -52,12 +52,14 @@ test("Log out shows the hand, and doesn't while logging out", async ({
   page,
 }) => {
   await logIn(page);
-  const logOutButton = page.getByRole("button", { name: authMessages.logOut });
+  const logOutButton = page.getByRole("button", {
+    name: messages.Logout.logOut,
+  });
   await expect(logOutButton).toHaveCSS("cursor", "pointer");
 
   const { held: heldLogout } = await holdPost(page, "**/logout");
   await logOutButton.click();
-  const busy = page.getByRole("button", { name: authMessages.loggingOut });
+  const busy = page.getByRole("button", { name: messages.Logout.loggingOut });
   await expect(busy).toBeDisabled();
   await expect(busy).not.toHaveCSS("cursor", "pointer");
   await (await heldLogout).abort();
@@ -65,9 +67,9 @@ test("Log out shows the hand, and doesn't while logging out", async ({
 
 test("the error popup's close button shows the hand", async ({ page }) => {
   await fillLogin(page, UNAVAILABLE_EMAIL);
-  await page.getByRole("button", { name: authMessages.logIn }).click();
+  await page.getByRole("button", { name: messages.Login.logIn }).click();
   const close = page.getByRole("button", {
-    name: authMessages.close,
+    name: messages.Common.close,
     includeHidden: true,
   });
   await expect(close).toHaveCSS("cursor", "pointer");
