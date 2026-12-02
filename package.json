@@ -11,10 +11,10 @@
     "start": "next start",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "lint": "eslint src eslint.config.mjs next.config.ts postcss.config.mjs vitest.config.mts vitest.setup.ts e2e playwright.config.ts",
+    "lint": "eslint src messages eslint.config.mjs next.config.ts postcss.config.mjs vitest.config.mts vitest.setup.ts e2e playwright.config.ts",
     "typecheck": "next typegen && tsc --noEmit",
-    "format": "prettier --write src components.json eslint.config.mjs next.config.ts postcss.config.mjs vitest.config.mts vitest.setup.ts e2e playwright.config.ts tsconfig.json package.json .prettierrc.json vercel.json",
-    "format:check": "prettier --check src components.json eslint.config.mjs next.config.ts postcss.config.mjs vitest.config.mts vitest.setup.ts e2e playwright.config.ts tsconfig.json package.json .prettierrc.json vercel.json"
+    "format": "prettier --write src messages components.json eslint.config.mjs next.config.ts postcss.config.mjs vitest.config.mts vitest.setup.ts e2e playwright.config.ts tsconfig.json package.json .prettierrc.json vercel.json",
+    "format:check": "prettier --check src messages components.json eslint.config.mjs next.config.ts postcss.config.mjs vitest.config.mts vitest.setup.ts e2e playwright.config.ts tsconfig.json package.json .prettierrc.json vercel.json"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -25,6 +25,7 @@
     "cn": "0.5.2",
     "lucide-react": "1.73.0",
     "next": "16.4.6",
+    "next-intl": "4.16.2",
     "postcss": "8.5.33",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -48,5 +49,9 @@
     "typescript": "5.9.3",
     "vite-tsconfig-paths": "6.1.1",
     "vitest": "5.1.0"
+  },
+  "allowScripts": {
+    "@swc/core": false,
+    "@parcel/watcher": false
   }
 }

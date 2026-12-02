@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { authMessages } from "../src/lib/messages/auth";
+import messages from "../messages/en.json";
 import { logIn } from "./helpers/log-in";
 
 // Each test logs in fresh: logging out ends that session, so a shared one
@@ -7,13 +7,13 @@ import { logIn } from "./helpers/log-in";
 test.use({ storageState: { cookies: [], origins: [] } });
 
 function logOutButton(page: Page) {
-  return page.getByRole("button", { name: authMessages.logOut });
+  return page.getByRole("button", { name: messages.Logout.logOut });
 }
 
 async function expectLoginScreen(page: Page): Promise<void> {
   await expect(page).toHaveURL("/login");
   await expect(
-    page.getByRole("button", { name: authMessages.logIn }),
+    page.getByRole("button", { name: messages.Login.logIn }),
   ).toBeVisible();
 }
 
@@ -75,7 +75,7 @@ test("when the app can't be reached, Log out shows a popup and keeps the user lo
   await logOutButton(page).click();
 
   const popup = page.getByRole("alertdialog", { includeHidden: true });
-  await expect(popup).toContainText(authMessages.logOutFailed);
+  await expect(popup).toContainText(messages.Logout.logOutFailed);
   await expect(page).toHaveURL("/");
   await expect(logOutButton(page)).toBeEnabled();
 

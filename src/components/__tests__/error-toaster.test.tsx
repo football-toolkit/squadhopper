@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeError, ErrorToaster, showError } from "../error-toaster";
-import { authMessages } from "@/lib/messages/auth";
+import messages from "../../../messages/en.json";
+import { renderWithMessages } from "@/i18n/__tests__/render-with-messages";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -18,7 +19,7 @@ function focusPopup() {
   });
 }
 const closeButton = () =>
-  screen.getByRole("button", { name: authMessages.close });
+  screen.getByRole("button", { name: messages.Common.close });
 
 function show(message: string): string {
   let id = "";
@@ -29,14 +30,14 @@ function show(message: string): string {
 }
 
 test("the message shows inside an alert", () => {
-  render(<ErrorToaster />);
+  renderWithMessages(<ErrorToaster />);
   show("Something went wrong.");
   const alert = screen.getByRole("alert");
   expect(alert.textContent).toContain("Something went wrong.");
 });
 
 test("there is a Close button", () => {
-  render(<ErrorToaster />);
+  renderWithMessages(<ErrorToaster />);
   show("Something went wrong.");
   focusPopup();
   expect(closeButton()).toBeTruthy();
@@ -44,7 +45,7 @@ test("there is a Close button", () => {
 
 test("the popup stays on screen until it is closed", () => {
   vi.useFakeTimers();
-  render(<ErrorToaster />);
+  renderWithMessages(<ErrorToaster />);
   show("Still here.");
   act(() => {
     vi.advanceTimersByTime(60_000);
@@ -53,7 +54,7 @@ test("the popup stays on screen until it is closed", () => {
 });
 
 test("clicking Close removes the popup", () => {
-  render(<ErrorToaster />);
+  renderWithMessages(<ErrorToaster />);
   show("Click me away.");
   focusPopup();
   fireEvent.click(closeButton());
@@ -61,7 +62,7 @@ test("clicking Close removes the popup", () => {
 });
 
 test("Close works from the keyboard", () => {
-  render(<ErrorToaster />);
+  renderWithMessages(<ErrorToaster />);
   show("Keyboard away.");
   focusPopup();
   const close = closeButton();
@@ -73,7 +74,7 @@ test("Close works from the keyboard", () => {
 });
 
 test("closeError removes the popup", () => {
-  render(<ErrorToaster />);
+  renderWithMessages(<ErrorToaster />);
   const id = show("Closed from code.");
   act(() => {
     closeError(id);
@@ -82,7 +83,7 @@ test("closeError removes the popup", () => {
 });
 
 test("the popup has a destructive border and icon", () => {
-  render(<ErrorToaster />);
+  renderWithMessages(<ErrorToaster />);
   show("Red flags.");
   expect(popup()?.className).toContain("border-destructive");
   expect(
@@ -91,7 +92,7 @@ test("the popup has a destructive border and icon", () => {
 });
 
 test("the whole popup slides down from above, on the root only", () => {
-  render(<ErrorToaster />);
+  renderWithMessages(<ErrorToaster />);
   show("From the top.");
   const root = popup()!;
   const rootClasses = Array.from(root.classList);
@@ -121,7 +122,7 @@ test("the whole popup slides down from above, on the root only", () => {
 });
 
 test("the popup is a centred, one-line row on the surface color", () => {
-  render(<ErrorToaster />);
+  renderWithMessages(<ErrorToaster />);
   show("One line.");
   const root = popup()!;
   const rootClasses = Array.from(root.classList);
@@ -168,7 +169,7 @@ test("the popup is a centred, one-line row on the surface color", () => {
 });
 
 test("the popup sits 12 px from the top on phones and 24 px top right from md up", () => {
-  render(<ErrorToaster />);
+  renderWithMessages(<ErrorToaster />);
   show("Placed.");
   const viewport = Array.from(
     document.querySelector('[data-slot="toast-viewport"]')!.classList,

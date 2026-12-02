@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Barlow_Condensed, Inter } from "next/font/google";
+import { NextIntlClientProvider } from "next-intl";
 import { BfcacheReload } from "@/components/bfcache-reload";
 import { ErrorToaster } from "@/components/error-toaster";
 import { APP_NAME } from "@/lib/app-name";
@@ -41,9 +42,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       )}
     >
       <body>
-        {children}
-        <ErrorToaster />
-        <BfcacheReload />
+        {/* With no props, it takes the locale and every message from
+            src/i18n/request.ts and passes them to Client Components. */}
+        <NextIntlClientProvider>
+          {children}
+          <ErrorToaster />
+          <BfcacheReload />
+        </NextIntlClientProvider>
       </body>
     </html>
   );

@@ -1,14 +1,15 @@
 "use client";
 
 import { LogOut } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useRef, useState, useTransition } from "react";
 import { closeError, showError } from "@/components/error-toaster";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { authMessages } from "@/lib/messages/auth";
 import { goTo } from "@/lib/navigation";
 
 export function LogoutButton() {
+  const t = useTranslations("Logout");
   const [isPending, startTransition] = useTransition();
   // After logging out the page is about to be replaced: stay pending.
   const [done, setDone] = useState(false);
@@ -43,7 +44,7 @@ export function LogoutButton() {
       if (!loggedOut) {
         // The session is still there, so /login would only send the user
         // back. Stay on the page and say so.
-        lastPopup.current = showError(authMessages.logOutFailed);
+        lastPopup.current = showError(t("logOutFailed"));
         return;
       }
       setDone(true);
@@ -56,12 +57,12 @@ export function LogoutButton() {
       {busy ? (
         <>
           <Spinner aria-hidden="true" className="motion-reduce:animate-none" />
-          {authMessages.loggingOut}
+          {t("loggingOut")}
         </>
       ) : (
         <>
           <LogOut data-testid="log-out-icon" aria-hidden="true" />
-          {authMessages.logOut}
+          {t("logOut")}
         </>
       )}
     </Button>
