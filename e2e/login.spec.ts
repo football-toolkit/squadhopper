@@ -100,6 +100,31 @@ test("the popup's Close button works with the keyboard", async ({ page }) => {
   await expect(popup).toBeHidden();
 });
 
+// The login screen is prerendered, so its fields can be typed into before the
+// page's scripts have run. What's typed then must still be what's sent.
+test("an email typed before the page has loaded is kept", async ({ page }) => {
+  let releaseScripts = () => {};
+  const scriptsHeld = new Promise<void>(
+    (resolve) => (releaseScripts = resolve),
+  );
+  await page.route("**/_next/static/**/*.js", async (route) => {
+    await scriptsHeld;
+    await route.continue();
+  });
+
+  await page.goto("/login", { waitUntil: "domcontentloaded" });
+  await emailField(page).fill(TEST_USER.email);
+  await passwordField(page).fill(`${TEST_USER.password}-wrong`);
+  releaseScripts();
+  // Load waits for the scripts. React replays a click made before it's ready.
+  await page.waitForLoadState("load");
+  await logInButton(page).click();
+
+  const popup = page.getByRole("alertdialog", { includeHidden: true });
+  await expect(popup).toContainText(messages.Login.errors.invalid_credentials);
+  await expect(page.getByText(messages.Login.emailMissing)).toBeHidden();
+});
+
 test("correct details open the home page", async ({ page }) => {
   await logIn(page);
   await expect(page).toHaveURL("/");

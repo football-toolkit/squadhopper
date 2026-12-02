@@ -5,11 +5,11 @@ import { Label } from "@/components/ui/label";
 
 type FieldProps = {
   id: string;
+  name: string;
   label: string;
   type: "email" | "password";
   autoComplete: string;
   placeholder: string;
-  value: string;
   disabled: boolean;
   /** The message under the field; the field is outlined while it's set. */
   error: string | undefined;
@@ -17,14 +17,16 @@ type FieldProps = {
   onChange: (value: string) => void;
 };
 
-// A labelled input with its error message, as on the login screen.
+// A labelled input with its error message, as on the login screen. It is
+// uncontrolled: the form reads its value on submit, so text typed before the
+// page has loaded counts too.
 export function Field({
   id,
+  name,
   label,
   type,
   autoComplete,
   placeholder,
-  value,
   disabled,
   error,
   inputRef,
@@ -36,11 +38,11 @@ export function Field({
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
+        name={name}
         ref={inputRef}
         type={type}
         autoComplete={autoComplete}
         placeholder={placeholder}
-        value={value}
         disabled={disabled}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
