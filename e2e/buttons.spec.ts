@@ -10,18 +10,19 @@ import { logIn } from "./helpers/log-in";
 // Each test logs in fresh, so a held request never touches the shared session.
 test.use({ storageState: { cookies: [], origins: [] } });
 
-// Holds every POST to the path, so its button stays busy, and returns the
-// held route. The request is aborted afterwards, so it never reaches the app.
-async function holdPost(page: Page, path: string): Promise<() => Route> {
-  let held: Route | undefined;
+// Holds the next POST to the path, so its button stays busy. `held` resolves
+// once the request arrives; abort it afterwards, so it never reaches the app.
+async function holdPost(
+  page: Page,
+  path: string,
+): Promise<{ held: Promise<Route> }> {
+  let resolveHeld!: (route: Route) => void;
+  const held = new Promise<Route>((resolve) => (resolveHeld = resolve));
   await page.route(path, async (route) => {
     if (route.request().method() !== "POST") return route.continue();
-    held = route;
+    resolveHeld(route);
   });
-  return () => {
-    if (!held) throw new Error(`no POST to ${path} was held`);
-    return held;
-  };
+  return { held };
 }
 
 async function fillLogin(page: Page, email: string): Promise<void> {
@@ -39,12 +40,12 @@ test("Log in shows the hand, and doesn't while logging in", async ({
   const logInButton = page.getByRole("button", { name: authMessages.logIn });
   await expect(logInButton).toHaveCSS("cursor", "pointer");
 
-  const heldLogin = await holdPost(page, "**/login");
+  const { held: heldLogin } = await holdPost(page, "**/login");
   await logInButton.click();
   const busy = page.getByRole("button", { name: authMessages.loggingIn });
   await expect(busy).toBeDisabled();
   await expect(busy).not.toHaveCSS("cursor", "pointer");
-  await heldLogin().abort();
+  await (await heldLogin).abort();
 });
 
 test("Log out shows the hand, and doesn't while logging out", async ({
@@ -54,12 +55,12 @@ test("Log out shows the hand, and doesn't while logging out", async ({
   const logOutButton = page.getByRole("button", { name: authMessages.logOut });
   await expect(logOutButton).toHaveCSS("cursor", "pointer");
 
-  const heldLogout = await holdPost(page, "**/logout");
+  const { held: heldLogout } = await holdPost(page, "**/logout");
   await logOutButton.click();
   const busy = page.getByRole("button", { name: authMessages.loggingOut });
   await expect(busy).toBeDisabled();
   await expect(busy).not.toHaveCSS("cursor", "pointer");
-  await heldLogout().abort();
+  await (await heldLogout).abort();
 });
 
 test("the error popup's close button shows the hand", async ({ page }) => {
