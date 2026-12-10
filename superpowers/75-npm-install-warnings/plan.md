@@ -19,7 +19,7 @@
 
 ## Review Focus
 
-- `npm ci` from a clean `node_modules` still installs the `@unrs/resolver-binding-*` package for this platform, and lint works with the script denied.
+- `npm ci` from a clean `node_modules` still installs the `@unrs/resolver-binding-*` package for this platform, and `unrs-resolver` loads with the script denied. Lint doesn't prove it: no rule turned on loads the resolver.
 - The tests must really resolve `@/…` through the built-in option: check by taking the option out once and seeing them fail.
 - `tsconfck` leaves `package-lock.json` along with `vite-tsconfig-paths`.
 
@@ -36,7 +36,7 @@
 
 - [ ] **Step 1:** `npm install-scripts deny unrs-resolver`. Expected: `allowScripts` gains `"unrs-resolver": false`, and `package-lock.json` doesn't change.
 - [ ] **Step 2:** `rm -rf node_modules && npm ci`. Expected: no `install-scripts` warning, and `node_modules/@unrs/resolver-binding-linux-x64-gnu` exists.
-- [ ] **Step 3:** `npm run lint` passes.
+- [ ] **Step 3:** `node -e "require('unrs-resolver')"` loads the binding, and `npm run lint` passes.
 - [ ] **Step 4:** `npm run format:check`, then commit `git add package.json`, `chore: deny the unrs-resolver install script`
 
 ### Task 2: Replace `vite-tsconfig-paths` with Vite's built-in option
@@ -53,7 +53,7 @@
 ### Task 3: Verify and open the PR
 
 - [ ] `npm test`, `npm run lint`, `npm run typecheck`, `npm run format:check` and `npm run build` pass.
-- [ ] Rename the branch: `git branch -m 75-npm-install-warnings`.
+- [ ] Rename the branch: `git branch -m 75-npm-install-warnings`. The repository owner asked for this, as an exception to AGENTS.md's "never rename the branch": the worktree started on `worktree-75-npm-install-warnings`. The rename happened before Task 0, so the branch isn't linked to #75 the way `gh issue develop` links one. The PR links the issue with `Closes #75`.
 - [ ] Ask the repository owner before pushing and opening the PR.
 - [ ] Tick the issue's 'Done when' items that the change meets (`gh issue edit`). The Vercel build log item is checked on the preview build after the push.
 - [ ] Open the PR with `.github/pull_request_template.md`, title `chore: clear the npm install warnings we own`, body `Closes #75`, and note how each 'Done when' item was checked.

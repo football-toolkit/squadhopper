@@ -35,5 +35,5 @@ No ADR: denying an install script repeats the choice ADR 0022 already records, a
 
 - No new test. The existing unit tests import with `@/…`, so they fail to resolve if the built-in option doesn't work. To prove it, run `npm test` once with `tsconfigPaths: true` taken out and see the imports fail, then put it back.
 - `npm ci` prints no `install-scripts` warning, and no `tsconfck` deprecation.
-- `npm run lint` passes, so `eslint-import-resolver-typescript` works without the script.
+- `node -e "require('unrs-resolver')"` loads the installed binding without the script. `npm run lint` is no proof here: the only `import/*` rule turned on, `import/no-anonymous-default-export`, never resolves imports, so lint doesn't load `unrs-resolver`.
 - `npm test`, `npm run lint`, `npm run typecheck`, `npm run format:check` and `npm run build` pass. After the PR opens, the Vercel preview build log shows no `allowScripts` warning.
