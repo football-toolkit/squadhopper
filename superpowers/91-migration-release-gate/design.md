@@ -217,7 +217,7 @@ For people. It holds:
   3. In Vercel, check that automatic aliasing for production is on, and turn on `repository_dispatch` Events in Settings → Git.
   4. Merge.
   5. In Vercel, add the check `Database migrations (production)`. In the `main` ruleset, add `migrations` to the required checks.
-  6. Prove it on the next merge.
+  6. Prove it on the next merge: the deployment is held until the check passes. Then the failure test: set `SUPABASE_ACCESS_TOKEN` to a wrong value, merge a small change, and see the check fail with nothing promoted. Restore the token, re-run the failed run, and see the deployment promoted. The guide says to put the real token back right after.
 
   The guide names where each setting lives, never a value.
 - **Recovery:** the issue's table, plus two notes:
@@ -275,7 +275,9 @@ The migrate workflow can't run before the merge: `repository_dispatch` starts on
 
 - **Done when 1:** the merge's production deployment starts a migrate run that pushes nothing and reports the check. Preview deployments show skipped runs.
 - **Done when 2:** the next merge's deployment shows as held until the check passes, while the old version keeps serving the production address.
-- **Done when 3:** the failure test with a wrong `SUPABASE_DB_PASSWORD`, then a re-run after restoring it.
+- **Done when 3:** the failure test with a wrong `SUPABASE_ACCESS_TOKEN`, then a re-run after restoring it. The access token, not the password: the CLI doesn't need `SUPABASE_DB_PASSWORD` (without one, it creates a temporary login role from the access token), so a wrong password could look like a doubtful test. A wrong token makes `supabase link` fail, because `link` must fetch the project from the Management API and has no fallback.
+  - **Extra, optional:** a wrong `SUPABASE_DB_PASSWORD` with the right token. The CLI 3.1.0 source uses a password that is set as given, and creates the temporary login role only when no password is set, so `db push` should fail on the bad login. This comes from reading the source, not from a run. It's kept as an extra, run only if the owner wants it, and the result is recorded either way.
+  - The PR and the follow-up comment say which secret each test used.
 
 The PR leaves these three unticked and says why.
 
