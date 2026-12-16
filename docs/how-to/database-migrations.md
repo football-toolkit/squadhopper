@@ -1,0 +1,78 @@
+# How to change the database
+
+Every change to the database's schema is a migration, with a rollback that undoes it. CI checks both before a pull request can merge. After the merge, a production build goes live only once its migrations have been applied. Nobody changes the production database by hand. Why it works this way: [ADR 0023](../explanation/decisions/0023-release-migrations-through-a-deployment-check.md). The rules agents follow are in [`supabase/AGENTS.md`](../../supabase/AGENTS.md).
+
+## The flow
+
+1. Write the migration and its rollback (see [Write one](#write-one)), and open a pull request.
+2. CI's `migrations` job checks the files and round-trips the migrations: it applies each one, runs its rollback, checks the schema is back where it was, and applies it again.
+3. Merge. Vercel builds production.
+4. Vercel holds the build and starts the `Migrate` workflow, which applies the migrations to the production database with `supabase db push`.
+5. When the workflow passes, Vercel promotes the build, and it goes live. When it fails, the build stays held, and the old version keeps serving.
+
+```mermaid
+flowchart TD
+    merge[Merge to main] --> build[Vercel builds production]
+    build -->|build fails| stop[Stop: nothing migrated, the old version stays live]
+    build -->|build ready| held[Held by the Deployment Check]
+    held --> migrate[Migrate workflow: supabase db push]
+    migrate -->|fails| failed[Check fails: the build stays held, the old version stays live]
+    migrate -->|passes| live[Check passes: Vercel promotes the build, it goes live]
+```
+
+## Write one
+
+- Put the migration in `supabase/migrations/<timestamp>_<name>.sql`, and its rollback in `supabase/rollbacks/` with the same file name.
+- `<timestamp>` is 14 digits, `YYYYMMDDHHMMSS` in UTC: run `date -u +%Y%m%d%H%M%S`. `<name>` is snake_case, e.g. `20261215120000_add_teams.sql`. It must be newer than every migration already on `main`.
+- Start the rollback's first line with `-- Data loss: yes` or `-- Data loss: no`, then a short reason, e.g. `-- Data loss: yes. Drops the teams table and everything saved in it.`
+- No `BEGIN` or `COMMIT`. Every new table gets row-level security, explicit grants and a policy.
+- A migration that would lose data that matters needs the owner's OK in the pull request, and is split so the destructive step comes later.
+- The full list of rules is in [`supabase/AGENTS.md`](../../supabase/AGENTS.md).
+
+There's nothing to run locally: CI runs the Supabase CLI.
+
+## Read a failed CI run
+
+Open the failed `migrations` job on the pull request.
+
+- **"Check the migration files" failed:** it lists each problem as an annotation, with what to do, such as a migration with no rollback, a file name that doesn't fit, a rollback without the data-loss line, or a migration older than one already on `main`.
+- **"Round-trip the migrations" failed:** it prints a `diff` between the schema it expected and the one it got. Lines starting with `+` are left over after the rollback, and lines starting with `-` are missing. The message says which file to fix.
+
+## One-time setup
+
+The owner does this once, in this order. It names where each setting lives. The values go only into the settings themselves, never into the repo, an issue or a pull request.
+
+1. **In Supabase:** reset the database password in Project Settings → Database. Nothing uses it today, and it can't be viewed after creation. Then create an access token in your account's Access Tokens page.
+2. **In GitHub:** in the repository's Settings → Secrets and variables → Actions, add three repository secrets: `SUPABASE_ACCESS_TOKEN` (the token), `SUPABASE_DB_PASSWORD` (the new password) and `SUPABASE_PROJECT_ID` (the project ID, in Supabase's Project Settings → General).
+3. **In Vercel:**
+   - In Settings → Environments → Production, check that "Auto-assign Custom Production Domains" is on. Vercel requires it for Deployment Checks.
+   - In Settings → Git, turn on **`repository_dispatch` Events**. Without it, the `Migrate` workflow never starts.
+4. **Merge the pull request.** The first run applies nothing and reports the check. This release goes live without a hold, which is fine, since nothing is migrated.
+5. **Turn the gate on:**
+   - In Vercel, Settings → Build and Deployment → Deployment Checks, add the check `Database migrations (production)`, provider GitHub.
+   - In GitHub, add `migrations` to the required status checks of the `main` ruleset, so a migration without a tested rollback can't merge.
+6. **Prove it on the next merge** (any small change). The production deployment shows as held, waiting for the check, while the old version keeps serving. It goes live only after the workflow passes.
+
+   Then the failure test: set `SUPABASE_ACCESS_TOKEN` to a wrong value and merge a small change. The check fails and nothing is promoted. Put the real token back right after, re-run the failed run from the Actions tab, and see the deployment promoted.
+
+## Recovery
+
+| What went wrong | What to do |
+| --- | --- |
+| The `Migrate` workflow failed (network, wrong secret, paused project) | Fix the cause, then re-run the failed run from the Actions tab. The held build is promoted when it passes |
+| The migration itself is wrong and didn't apply | Its transaction rolled it back. Merge a fix |
+| A released migration must be undone | Release a revert migration made from its rollback file, together with the code that matches (see [`supabase/AGENTS.md`](../../supabase/AGENTS.md)) |
+| The released code is broken, the schema is fine | Vercel's [Instant Rollback](set-up-vercel.md#roll-back-production), then fix forward |
+| Emergency, the check can't pass | **Force Promote** the deployment in Vercel, then fix |
+
+- On Hobby, Instant Rollback only goes back to the production deployment just before the current one.
+- Redeploying an older commit fails the check whenever the database is ahead of it, so the build stays held. Use Instant Rollback instead, which promotes an existing build.
+- There's no manual way to start the `Migrate` workflow: a manual run couldn't report the check. Re-run a failed run instead. A re-run keeps the original deployment's details.
+
+## Where next
+
+- 💡 Why a Deployment Check, and rollbacks tested in CI: [ADR 0023](../explanation/decisions/0023-release-migrations-through-a-deployment-check.md)
+- 🛠️ Hosting, deploys and rollbacks: [Set up Vercel](set-up-vercel.md)
+- 🛠️ The Supabase project: [Set up Supabase](set-up-supabase.md)
+- ⬆️ [How-to guides](README.md)
+- 🏠 [Docs home](../README.md)

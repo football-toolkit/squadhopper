@@ -13,7 +13,7 @@ Supabase stores the app's users and checks their passwords. This guide sets up t
 1. **Sign up.** Sign up for Supabase's Free plan with the owner's GitHub account, and turn on two-factor authentication.
 2. **Create the project.** Create one project, with these choices on the new-project form:
    - **Region:** the region list opens on "General regions" (Americas, Europe, Asia-Pacific). Don't pick "Europe" there: it can land in London or Zurich, which are outside the EU. Scroll down the same list to "Specific regions" and pick **Central EU (Frankfurt)**. Advanced configuration has no region setting, and the region can't be changed after the project is created.
-   - **Database password:** save it in the owner's password manager. It's never committed or shared.
+   - **Database password:** save it in the owner's password manager. It's never committed or shared. It's also a GitHub secret the `Migrate` workflow uses to apply migrations: see [Change the database](database-migrations.md#one-time-setup).
    - **Security options:**
      - **Enable Data API:** off, because nothing uses it yet; a later Feature turns it on if it needs it. The form ticks it by default. If the project already exists, switch it off in **Integrations → Data API**.
      - **Automatically expose new tables:** off, as Supabase recommends.
@@ -56,5 +56,6 @@ Supabase stores the app's users and checks their passwords. This guide sets up t
 - 💡 Why a temporary Supabase in CI: [ADR 0019](../explanation/decisions/0019-test-login-against-a-temporary-supabase-in-ci.md)
 - 💡 Why Frankfurt: [ADR 0017](../explanation/decisions/0017-run-in-the-eu-in-frankfurt.md)
 - 🛠️ Hosting and deploys: [Set up Vercel](set-up-vercel.md)
+- 🛠️ Migrations and how they're released: [Change the database](database-migrations.md)
 - ⬆️ [How-to guides](README.md)
 - 🏠 [Docs home](../README.md)

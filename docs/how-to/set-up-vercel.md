@@ -34,6 +34,10 @@ What we've seen so far:
 
 The commits behind each result are in [ADR 0011](../explanation/decisions/0011-host-the-app-on-vercel.md).
 
+## Releases wait for the migrations
+
+Once the migration gate is set up, a merge to `main` builds production, but the build goes live only when the `Database migrations (production)` check passes. The `Migrate` workflow reports it after applying the database migrations. Until then, Vercel holds the build, and the old version keeps serving. In an emergency, **Force Promote** on the deployment skips the check. See [Change the database](database-migrations.md), and its [recovery steps](database-migrations.md#recovery).
+
 ## Roll back production
 
 1. On the project's overview, find the Production Deployment tile and choose **Instant Rollback**. You can also use the ⋮ menu next to a deployment on the Deployments page.
@@ -48,5 +52,6 @@ On Hobby you can only go back to the production deployment just before the curre
 - 💡 Why Vercel: [ADR 0011](../explanation/decisions/0011-host-the-app-on-vercel.md)
 - 🛠️ From idea to merge: [Development workflow](development-workflow.md)
 - 🛠️ The login's users and passwords: [Set up Supabase](set-up-supabase.md)
+- 🛠️ Migrations and how they're released: [Change the database](database-migrations.md)
 - ⬆️ [How-to guides](README.md)
 - 🏠 [Docs home](../README.md)
