@@ -1,0 +1,26 @@
+# Database migration rules
+
+Read these before changing anything under `supabase/`. The flow for people, with the setup and the recovery steps, is in the [how-to guide](../docs/how-to/database-migrations.md). Why it works this way: [ADR 0023](../docs/explanation/decisions/0023-release-migrations-through-a-deployment-check.md).
+
+## Files
+
+- `migrations/<timestamp>_<name>.sql` holds the migrations. `rollbacks/<timestamp>_<name>.sql` holds each one's rollback, with the same file name. Nothing applies a rollback by accident, because it isn't in `migrations/`.
+- `<timestamp>` is 14 digits, `YYYYMMDDHHMMSS` in UTC, from `date -u +%Y%m%d%H%M%S`. `<name>` is snake_case. A new migration is newer than every migration already on `main`.
+
+## Rules
+
+- Every schema change is a new migration plus its rollback, with the same file name, in the same PR. Never edit a migration or a rollback once it's on `main`.
+- Start every rollback's first line with `-- Data loss: yes` or `-- Data loss: no`, then a short reason, e.g. `-- Data loss: yes. Drops the teams table and everything saved in it.` State the data-loss line of each new rollback in the PR.
+- A migration that would lose data that matters, such as dropping a column that holds data, needs the owner's explicit OK in the PR. Split it so the destructive step comes later, once nothing uses that data.
+- To undo a released migration, release a new migration, `<new timestamp>_revert_<name>.sql`, made from the stored rollback. Its own rollback is the original migration.
+- Never change the production database by hand, in the dashboard or with the CLI. Only the migrate workflow deploys.
+- No `BEGIN` or `COMMIT` in migrations or rollbacks: the runner wraps each file in a transaction, and an explicit `COMMIT` leaves partial changes.
+- Put a statement that can't run in a transaction, such as `CREATE INDEX CONCURRENTLY`, in a migration of its own, written so it can run twice (`IF NOT EXISTS`).
+- Keep a migration working with the code already live wherever possible. Rolling the code back (Vercel's Instant Rollback) never undoes a migration.
+- Every new table: row-level security on, explicit grants, and a policy.
+- Naming: plural table names, singular column names, snake_case.
+
+## Checking
+
+- Nothing to run locally. CI's `migrations` job checks the files and round-trips the migrations the PR adds, or the newest one, against a temporary Supabase: before, after, rolled back, reapplied.
+- When it fails, open the job's log. The file check lists each problem with what to do. The round trip prints a `diff` between the schema it expected and the one it got.

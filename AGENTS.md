@@ -94,6 +94,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `<type>: <subj
 
 ## Code
 
+- Before changing anything under `supabase/`, read `supabase/AGENTS.md`.
 - Follow the conventions already in the surrounding code.
 - Before adding code in a new area, read [the architecture overview](docs/explanation/architecture.md). When a change alters what it describes, such as the structure or a flow, update it in the same PR.
 - Add or update tests with every behavior change.
