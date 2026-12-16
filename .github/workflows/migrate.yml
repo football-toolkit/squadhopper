@@ -1,0 +1,71 @@
+name: Migrate
+
+# Applies the database migrations before Vercel promotes a production build.
+# Vercel holds each production deployment until the Deployment Check
+# "Database migrations (production)" passes. See ADR 0023 and
+# docs/how-to/database-migrations.md.
+on:
+  repository_dispatch:
+    types: [vercel.deployment.ready]
+
+permissions: {}
+
+jobs:
+  migrate:
+    # Vercel sends the event for previews too. Only production migrates.
+    if: github.event.client_payload.environment == 'production'
+    runs-on: ubuntu-latest
+    # link and push take seconds to a minute. Ten minutes leaves room for a
+    # slow pooler without letting a hang hold a release for long.
+    timeout-minutes: 10
+    # On the job, not the workflow, so skipped preview runs don't queue behind
+    # a production run. A running push is never cancelled.
+    concurrency:
+      group: migrate-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      statuses: write # the status action sets the commit status Vercel waits for
+      actions: read # the status action lists this run's jobs
+    steps:
+      # First step: it sets "pending" now, and "success" or "failure" after the
+      # job, from the other steps' results. Vercel's Deployment Checks select
+      # this name. Renaming it means updating that setting.
+      - name: Report the check to Vercel
+        uses: vercel/repository-dispatch/actions/status@30f760c6640485cd92f8c785ef361382555fb712 # v1
+        with:
+          name: Database migrations (production)
+
+      # The deployed commit, not the latest main.
+      - name: Check out the deployed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.client_payload.git.sha }}
+          persist-credentials: false
+
+      - name: Set up the Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.1.0
+
+      - name: Link the production project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+        run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
+
+      # In CLI v3, db push targets the local database unless --remote is
+      # given, and a hosted push needs --yes when it can't prompt.
+      - name: Apply the migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+        run: supabase db push --remote --yes
+
+      # A cancelled or timed-out step doesn't count as failed, so without this
+      # the status action would report success and Vercel would release code
+      # whose migration never ran.
+      - name: Fail the check when the run was cancelled
+        if: cancelled()
+        run: exit 1
