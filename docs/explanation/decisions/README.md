@@ -35,6 +35,7 @@ Every important choice in this repo, **why** it was made, and which alternatives
 | [0019](0019-test-login-against-a-temporary-supabase-in-ci.md) | Test login against a temporary Supabase in CI |
 | [0020](0020-show-popups-with-base-ui-toast.md) | Show popups with Base UI Toast |
 | [0022](0022-keep-screen-texts-in-next-intl-messages.md) | Keep screen texts in next-intl messages, in one English file |
+| [0023](0023-release-migrations-through-a-deployment-check.md) | Release database migrations through a Vercel Deployment Check, with a tested rollback for each |
 
 ## Writing a new ADR
 

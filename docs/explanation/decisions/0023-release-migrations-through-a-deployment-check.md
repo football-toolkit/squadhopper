@@ -1,0 +1,109 @@
+---
+status: accepted
+date: 2026-12-16
+decision-makers: repository owner
+---
+
+# 0023: Release database migrations through a Vercel Deployment Check, with a tested rollback for each
+
+## Context and problem statement
+
+The user profile Feature brings the first database table. Vercel puts a merge to `main` live as soon as it builds, so new code could go live before its migration ran, and a failed migration would still release code that needs it. Supabase has no down migrations, and the Free plan has no automatic backups ([KB](https://supabase.com/kb/faqs/platform/free-plan-backups)), so undoing a bad migration would mean writing SQL under pressure. How should migrations reach production, how are they undone, and where do agents find the rules?
+
+## Decision drivers
+
+- Code that needs a migration never goes live before it, and a failed migration releases nothing.
+- Undoing a migration is prepared and tested before it's needed, not written during an incident.
+- Nobody runs SQL on production by hand.
+- It fits the tools already in use: Vercel's Git integration, the Supabase CLI in CI, and agents reading `AGENTS.md`.
+- No new paid plan or service.
+
+## Considered options
+
+For the release:
+
+1. Migrations at app start
+2. Migrations in Vercel's build
+3. A separate workflow on merge, racing the deploy
+4. One GitHub Actions pipeline that migrates, then deploys with the Vercel CLI
+5. Supabase's GitHub integration
+6. **Vercel Deployment Checks gating the release**
+
+For rollbacks:
+
+1. Forward-only, with no rollbacks
+2. A migration tool with down migrations, such as dbmate, instead of the Supabase CLI
+3. **Stored rollback files, tested in CI**
+
+For the rules:
+
+1. The root `AGENTS.md`
+2. A Claude-only path-scoped rule in `.claude/rules/`
+3. A skill
+4. **`supabase/AGENTS.md`**
+
+## Decision outcome
+
+Chosen options: **"Vercel Deployment Checks gating the release"**, **"Stored rollback files, tested in CI"** and **"`supabase/AGENTS.md`"**.
+
+- **The release gate.** Vercel builds production from `main` as before, then holds the build until the check `Database migrations (production)` passes ([Deployment Checks](https://vercel.com/docs/deployment-checks)). Vercel sends the `vercel.deployment.ready` event to GitHub, and the `Migrate` workflow (`.github/workflows/migrate.yml`) checks out the deployed commit and runs `supabase db push --remote --yes` with three repository secrets. It reports the result with `vercel/repository-dispatch/actions/status`. Only production migrates: preview events skip the job. Deploys stay with Vercel, and the release can't race the migration.
+- **Rollbacks.** Each migration in `supabase/migrations/` has a rollback with the same name in `supabase/rollbacks/`, whose first line says whether it loses data. History only moves forward: a released migration is undone by releasing a new migration made from its rollback, through the same gate. CI's `migrations` job checks the pairs and round-trips the migrations a pull request adds, or the newest one: before, after, rolled back, reapplied, comparing schema dumps. This keeps the Supabase CLI, which `supabase start` and the rest of Supabase's tooling are built around.
+- **The rules** are in `supabase/AGENTS.md`. Claude Code reads a subdirectory's `AGENTS.md` when it opens a file there ([memory](https://code.claude.com/docs/en/memory)), and other agents follow the same convention. A line in the root `AGENTS.md` points to it, for agents creating a new file there.
+
+### Consequences
+
+- Good, because a production build goes live only after its migrations were applied, and a failed run keeps the old version serving.
+- Good, because every migration's rollback has been run in CI before it merges.
+- Bad, because the status action treats a cancelled or timed-out step as not failed, so a timed-out run would report success. The workflow's last step runs only when the run is cancelled, and fails on purpose.
+- Bad, because **Force Promote** in Vercel bypasses the check. It's the emergency exit, and the recovery guide says when to use it.
+- Bad, because redeploying an older commit creates a new build whose `db push` fails when the database is ahead of it, so the build stays held. That's safe, but Instant Rollback is the way back.
+- Bad, because the round trip compares schema dumps exactly. A rollback that adds back a dropped column puts it at the end of the table, so the dumps differ. Such migrations already need the owner's OK and a split; how to compare them is decided when one comes up.
+- Bad, because the flags are CLI v3's, pinned to 3.1.0: `db push` targets the local database unless `--remote` is given. v4 changes them, so the upgrade has to check both workflows.
+- Bad, because the status action runs on Node 20. It's pinned to its commit, and Dependabot proposes updates.
+
+### Confirmation
+
+- CI's `migrations` job fails on a migration with no rollback, and on a rollback that leaves something behind. It passes with no migrations. The pull request that adds it proves this with temporary commits that never reach `main`.
+- After the merge, the owner proves the gate: a production deployment is held until the check passes, and a wrong `SUPABASE_ACCESS_TOKEN` fails the check with nothing promoted.
+
+## Pros and cons of the options
+
+### Migrations at app start
+
+- Bad, because serverless functions start many times, in parallel, and a failure would surface as broken requests ([Vercel](https://vercel.com/i/database-migrations-container-startup)).
+
+### Migrations in Vercel's build
+
+- Bad, because preview builds would need the production secrets, and a build that migrated but then failed would leave the old code running on a new schema.
+
+### A separate workflow racing the deploy
+
+- Good, because it's simple.
+- Bad, because nothing makes Vercel wait: new code can go live before its migration, or after one that failed.
+
+### One GitHub Actions pipeline that deploys with the Vercel CLI
+
+- Good, because the order is explicit.
+- Bad, because it replaces Vercel's Git integration and moves a Vercel token into GitHub, for what a Deployment Check gives without either.
+
+### Supabase's GitHub integration
+
+- Bad, because it applies migrations on its own schedule, with no link to when Vercel promotes a build.
+
+### Forward-only, with no rollbacks
+
+- Bad, because undoing a migration means writing its reverse during an incident, untested, with no backups to fall back on.
+
+### A migration tool with down migrations
+
+- Good, because down migrations are built in.
+- Bad, because it replaces the Supabase CLI that CI already uses to start Supabase, and Supabase's maintainers advise a new migration instead of down migrations ([discussion #11263](https://github.com/supabase/supabase/discussions/11263)).
+
+### The root `AGENTS.md`, a path-scoped rule, or a skill
+
+- Bad, because the root file would load the rules in every session; a rule in `.claude/rules/` works for Claude only; and a skill has to be picked, while `supabase/AGENTS.md` loads when an agent opens a file there.
+
+## More information
+
+- How it's used: [Change the database](../../how-to/database-migrations.md), and the rules in [`supabase/AGENTS.md`](../../../supabase/AGENTS.md).
+- Related: [0011](0011-host-the-app-on-vercel.md), [0016](0016-use-supabase-for-authentication.md), [0019](0019-test-login-against-a-temporary-supabase-in-ci.md)
