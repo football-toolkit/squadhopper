@@ -103,3 +103,49 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 14
+
+  # The main ruleset will require this job by name, once the migration gate is
+  # set up. Renaming it breaks the required check. It runs on every pull
+  # request, with no path filter, so the required check always reports.
+  migrations:
+    runs-on: ubuntu-latest
+    # A cold Supabase start, plus two resets and four schema dumps for each
+    # migration round-tripped.
+    timeout-minutes: 15
+    steps:
+      # Two commits: on a pull request, HEAD^1 is the tip of main, so the
+      # checker can tell which migrations the pull request adds.
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # The checker uses only Node's built-ins, so there's no npm ci.
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Check the migration files
+        id: files
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-migration-files.ts
+
+      - name: Set up the Supabase CLI
+        if: steps.files.outputs.versions != ''
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.1.0
+
+      # The same services as the checks job: migrations may refer to
+      # auth.users, which the auth service creates.
+      - name: Start Supabase
+        if: steps.files.outputs.versions != ''
+        run: supabase start -x realtime,storage-api,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+
+      # The versions arrive through env, never written into the script.
+      - name: Round-trip the migrations
+        if: steps.files.outputs.versions != ''
+        env:
+          VERSIONS: ${{ steps.files.outputs.versions }}
+        run: bash scripts/round-trip-migrations.sh $VERSIONS
