@@ -17,6 +17,7 @@ Read these before changing anything under `supabase/`. The flow for people, with
 - No transaction control in migrations or rollbacks: no `BEGIN`, `COMMIT`, `ROLLBACK` or `START TRANSACTION`, in any form. The runner wraps each file in a transaction, and ending it early leaves partial changes with no history row, so the retry fails with "already exists". CI rejects them. A PL/pgSQL body's `begin … end;` is fine.
 - No `CONCURRENTLY` or `VACUUM`: not allowed for now, because our tables are small. They can't run inside a transaction, and CI rejects any file that contains either word. Revisit when a large table needs them.
 - Keep a migration working with the code already live wherever possible. Rolling the code back (Vercel's Instant Rollback) never undoes a migration.
+- In Supabase's own schemas, such as `auth`, `storage` or `extensions`, use a plain `CREATE`: no `OR REPLACE`, no `IF NOT EXISTS`, and no `DROP … IF EXISTS` first. The schema dump leaves those schemas out, so the round trip can't see what a rollback leaves there. With a plain `CREATE`, a leftover makes the second apply fail.
 - Every new table: row-level security on, explicit grants, and a policy.
 - Naming: plural table names, singular column names, snake_case.
 
@@ -31,4 +32,5 @@ Read these before changing anything under `supabase/`. The flow for people, with
   - the PR edits, renames or deletes a migration already on `main`. `db push` compares only versions and would apply nothing, so add a new migration instead;
   - the PR edits, renames or deletes a rollback already on `main`. CI round-trips only new migrations, so the change would never be tested;
   - an added migration is older than one on `main`, or has the same version as one on `main` or as another added one.
+- The round trip compares schema dumps, which leave out Supabase's own schemas, such as `auth`. It can't see what a rollback leaves there, hence the plain-`CREATE` rule above.
 - When it fails, open the job's log. The file check lists each problem with what to do. The round trip names the file and the step: an SQL error, or a `diff` between the schema it expected and the one it got.

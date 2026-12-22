@@ -210,6 +210,7 @@ With `supabase/CLAUDE.md` (new), which imports it for Claude Code. From the issu
 - Never change the production database by hand. Only the migrate workflow deploys.
 - No transaction control (`BEGIN`, `COMMIT`, `ROLLBACK`, `START TRANSACTION`) in migrations or rollbacks. No `CONCURRENTLY` or `VACUUM`: not allowed for now, because our tables are small. Revisit when a large table needs them.
 - A migration keeps working with the code already live wherever possible. Rolling the code back (Instant Rollback) never undoes a migration.
+- In Supabase's own schemas, such as `auth`, a plain `CREATE`, with no `OR REPLACE`, `IF NOT EXISTS` or `DROP … IF EXISTS` first. The schema dump leaves those schemas out, so a leftover can only show up as a failed second apply. Added after the second PR review.
 - Every new table: row-level security on, explicit grants, and a policy. The details come with the Data API in the user profile Feature.
 - Naming: plural table names, singular column names, snake_case.
 - Nothing to run locally: CI checks the files and round-trips the migrations. Where to read a failed run.
