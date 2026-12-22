@@ -43,6 +43,7 @@ Open the failed `migrations` job on the pull request.
   - a migration already on `main` that the pull request edits, renames or deletes (add a new migration instead);
   - a rollback already on `main` that the pull request edits, renames or deletes;
   - an added migration older than one already on `main`, or with the same version as one on `main` or as another added one.
+- **"Start Supabase" failed:** an SQL error the first time a migration is applied fails here, because starting Supabase applies every migration. The Supabase CLI's error is in that step's log. The `checks` job also starts Supabase, so expect it to fail there too, at "Wait for Supabase".
 - **"Round-trip the migrations" failed:** the error annotation names the file to fix and the step that failed.
   - **An SQL error** while running the rollback, or while applying the migration a second time: psql's error is just above the annotation.
   - **The rollback doesn't undo the migration:** a `diff` from the schema before the migration to the schema after the rollback. Lines starting with `+` are left over after the rollback. Lines starting with `-` were there before the migration and the rollback didn't put back.
