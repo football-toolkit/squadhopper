@@ -36,12 +36,25 @@ jobs:
         with:
           name: Database migrations (production)
 
-      # The deployed commit, not the latest main.
+      # The deployed commit, not the latest main. The full history also
+      # fetches main, for the next step.
       - name: Check out the deployed commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.client_payload.git.sha }}
+          fetch-depth: 0
           persist-credentials: false
+
+      # A preview promoted to production in Vercel would bring its branch's
+      # migrations. Only a commit on main may migrate production.
+      - name: Check the deployed commit is on main
+        env:
+          SHA: ${{ github.event.client_payload.git.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::$SHA is not on main, so it can't migrate production. Promote a build of main instead."
+            exit 1
+          fi
 
       - name: Set up the Supabase CLI
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0

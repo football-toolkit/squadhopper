@@ -60,6 +60,7 @@ The owner does this once, in this order. It names where each setting lives. The 
 | What went wrong | What to do |
 | --- | --- |
 | The `Migrate` workflow failed (network, wrong secret, paused project) | Fix the cause, then re-run the failed run from the Actions tab. The held build is promoted when it passes |
+| The check failed with "is not on main" | A preview was promoted to production. Its migrations never run. Promote or redeploy a build of `main` instead |
 | The migration itself is wrong and didn't apply | Its transaction rolled it back. Merge a fix |
 | A released migration must be undone | Release a revert migration made from its rollback file, together with the code that matches (see [`supabase/AGENTS.md`](../../supabase/AGENTS.md)) |
 | The released code is broken, the schema is fine | Vercel's [Instant Rollback](set-up-vercel.md#roll-back-production), then fix forward |

@@ -206,7 +206,7 @@ flowchart TD
 ```
 
 - **Before the merge,** CI's `migrations` job checks that every migration has a rollback, and round-trips the migrations the pull request adds, or the newest one, against a temporary Supabase.
-- **After the merge,** the `Migrate` workflow in [`.github/workflows/migrate.yml`](../../.github/workflows/migrate.yml) runs only for the production deployment. It checks out the deployed commit, applies the pending migrations, and reports the check `Database migrations (production)` that Vercel waits for.
+- **After the merge,** the `Migrate` workflow in [`.github/workflows/migrate.yml`](../../.github/workflows/migrate.yml) runs only for the production deployment. It checks out the deployed commit, fails unless that commit is on `main`, applies the pending migrations, and reports the check `Database migrations (production)` that Vercel waits for.
 - **Undoing a migration** means releasing a new migration made from its rollback, through the same gate.
 
 Why it works this way: [ADR 0023](decisions/0023-release-migrations-through-a-deployment-check.md). How to write a migration, set the gate up and recover: [Change the database](../how-to/database-migrations.md).

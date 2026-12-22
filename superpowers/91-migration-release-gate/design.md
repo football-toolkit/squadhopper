@@ -121,7 +121,12 @@ jobs:
         uses: actions/checkout@<same pin as ci.yml>
         with:
           ref: ${{ github.event.client_payload.git.sha }}
+          fetch-depth: 0 # also fetches main
           persist-credentials: false
+      # No secrets. Fails unless the commit is on main.
+      - name: Check the deployed commit is on main
+        env: { SHA: client_payload.git.sha }
+        run: git merge-base --is-ancestor "$SHA" origin/main
       - name: Set up the Supabase CLI
         uses: supabase/setup-cli@<same pin as ci.yml>
         with:
@@ -142,6 +147,7 @@ jobs:
 This sketch shows the shape. The builder fills in the exact syntax. Decisions in it:
 
 - **The check name** is `Database migrations (production)`. It is fixed and unique, and it names the environment, as Vercel's docs ask. The owner selects it in Deployment Checks. Renaming it later means updating that setting.
+- **Only a commit on `main` migrates.** A preview promoted to production in Vercel sends a production event for its branch's commit, whose migrations aren't on `main`. Applying them would put unreviewed schema on production and leave every later release held. The step before `link`, with no secrets, fails unless the commit is an ancestor of `origin/main`. Found by the final review; the owner chose this fix.
 - **Secrets only in the steps that need them**, as step `env`. The status step and the checkout never see them.
 - **`concurrency` on the job, not the workflow**, so skipped preview runs don't queue behind a production run. With `cancel-in-progress: false`, a running push is never stopped. GitHub keeps at most one run waiting. If a third deployment arrives, the waiting run is cancelled before it starts and never reports. That older deployment then stays held, which is right: the newer one includes its changes, and its `db push` applies everything pending.
 - **Timeout of 10 minutes.** `link` and `push` take seconds to a minute. Ten minutes leaves room for a slow pooler without letting a hang hold a release for long.
