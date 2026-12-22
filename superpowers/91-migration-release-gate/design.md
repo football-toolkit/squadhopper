@@ -26,7 +26,6 @@ Also:
 
 - No migration in this PR. The CI round trip is proven with temporary commits that never reach `main` (see "Proving it").
 - No Supabase CLI and no Docker on the owner's machine. Migrations are written by hand and checked only in CI.
-- No check that blocks edits to a migration that is already on `main`. The rule is written down, and CI could enforce it later if it gets broken.
 
 ## Anti-goals
 
@@ -167,6 +166,9 @@ A second job next to `checks`. It runs in parallel, so the PR's wait barely grow
    - a file name isn't `<14 digits>_<snake_case>.sql`;
    - a rollback's first line isn't `-- Data loss: yes…` or `-- Data loss: no…`;
    - a migration or rollback contains `CONCURRENTLY` or `VACUUM`, in any case;
+   - the PR edits, renames or deletes a migration already on `main` (`git diff --name-only --no-renames --diff-filter=MDT HEAD^1 HEAD -- supabase/migrations/`, ignoring dotfiles). `db push` 3.1.0 compares only versions, so it would print "up to date", exit 0 and apply nothing. Added after the PR review;
+   - an added migration has the same version as one on `main`, or as another added one;
+   - a file in either folder is a subfolder, or a rollback starts with a byte-order mark;
    - a migration the PR adds is older than a migration already on `main`. `db push` would refuse it after the merge, because the database is ahead of it, and the release would stay held. Catching it here is cheaper.
 
    It writes the migrations to round-trip to the step's output: those the PR adds, newest first, or the newest one when the PR adds none. With no migrations at all, it writes nothing and the job ends green: "No migrations to check".

@@ -17,6 +17,10 @@ export type MigrationFolders = {
   fileTexts: Record<string, string>;
   /** File names in supabase/migrations at HEAD^1, the tip of main on a PR. */
   migrationsOnMain: string[];
+  /** Names of migrations on main that this commit edits, deletes or changes the type of. */
+  migrationsChangedFromMain: string[];
+  /** Paths of subfolders in either folder, such as "supabase/migrations/old". */
+  subfolders: string[];
 };
 
 const MIGRATIONS = "supabase/migrations";
@@ -35,6 +39,13 @@ export function findProblems(folders: MigrationFolders): string[] {
   const migrations = visible(folders.migrations);
   const rollbacks = visible(folders.rollbacks);
   const problems: string[] = [];
+
+  for (const path of folders.subfolders) {
+    const parent = path.slice(0, path.lastIndexOf("/"));
+    problems.push(
+      `${path} is a folder: CI reads only the .sql files directly in ${parent}. Move its files up, or remove it.`,
+    );
+  }
 
   for (const [folder, names] of [
     [MIGRATIONS, migrations],
@@ -82,25 +93,53 @@ export function findProblems(folders: MigrationFolders): string[] {
 
   for (const name of rollbacks) {
     const firstLine = folders.rollbackFirstLines[name] ?? "";
-    if (!DATA_LOSS_LINE.test(firstLine)) {
+    if (firstLine.startsWith("\uFEFF")) {
+      problems.push(
+        `${ROLLBACKS}/${name} starts with a byte-order mark: save it as UTF-8 without one, so its first line starts with "-- Data loss: …".`,
+      );
+    } else if (!DATA_LOSS_LINE.test(firstLine)) {
       problems.push(
         `${ROLLBACKS}/${name}: start its first line with "-- Data loss: yes" or "-- Data loss: no", then a short reason.`,
       );
     }
   }
 
+  // db push compares only versions: it never sees a changed file's new text.
+  for (const name of visible(folders.migrationsChangedFromMain)) {
+    problems.push(
+      `${MIGRATIONS}/${name} is already on main, and this pull request edits, renames or deletes it. db push compares only versions, so production would never get the change: restore it as it is on main, and add a new migration instead.`,
+    );
+  }
+
   const onMain = visible(folders.migrationsOnMain).filter((name) =>
     FILE_NAME.test(name),
   );
   const newestOnMain = onMain.toSorted().at(-1);
-  if (newestOnMain !== undefined) {
-    const valid = migrations.filter((name) => FILE_NAME.test(name));
-    for (const name of added(valid, onMain)) {
-      if (versionOf(name) < versionOf(newestOnMain)) {
-        problems.push(
-          `${MIGRATIONS}/${name} is older than ${newestOnMain}, already on main, so db push would refuse it: give it and its rollback a new timestamp.`,
-        );
-      }
+  const valid = migrations.filter((name) => FILE_NAME.test(name));
+  const newlyAdded = added(valid, onMain);
+  for (const name of newlyAdded) {
+    const sameVersion = onMain.find(
+      (other) => versionOf(other) === versionOf(name),
+    );
+    if (sameVersion !== undefined) {
+      problems.push(
+        `${MIGRATIONS}/${name} has the same version as ${sameVersion}, already on main, so db push would skip it: give it and its rollback a new timestamp.`,
+      );
+    } else if (
+      newestOnMain !== undefined &&
+      versionOf(name) < versionOf(newestOnMain)
+    ) {
+      problems.push(
+        `${MIGRATIONS}/${name} is older than ${newestOnMain}, already on main, so db push would refuse it: give it and its rollback a new timestamp.`,
+      );
+    }
+  }
+  const byVersion = Map.groupBy(newlyAdded, versionOf);
+  for (const names of byVersion.values()) {
+    if (names.length > 1) {
+      problems.push(
+        `${names.map((name) => `${MIGRATIONS}/${name}`).join(" and ")} have the same version: give each one, and its rollback, its own timestamp.`,
+      );
     }
   }
 
@@ -123,13 +162,33 @@ function added(migrations: string[], onMain: string[]): string[] {
   return migrations.filter((name) => !onMain.includes(name));
 }
 
-function listFolder(folder: string): string[] {
-  return existsSync(folder) ? readdirSync(folder) : [];
+/** The entries of a folder, split into files and subfolders. A missing folder is empty. */
+function listFolder(folder: string): { files: string[]; subfolders: string[] } {
+  const entries = existsSync(folder)
+    ? readdirSync(folder, { withFileTypes: true })
+    : [];
+  return {
+    files: entries
+      .filter((entry) => !entry.isDirectory())
+      .map((entry) => entry.name),
+    subfolders: visible(
+      entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name),
+    ).map((name) => `${folder}/${name}`),
+  };
+}
+
+function gitNames(args: string[]): string[] {
+  return execFileSync("git", args, { encoding: "utf8" })
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((path) => path.slice(path.lastIndexOf("/") + 1));
 }
 
 function readFolders(): MigrationFolders {
-  const migrations = listFolder(MIGRATIONS);
-  const rollbacks = listFolder(ROLLBACKS);
+  const migrationEntries = listFolder(MIGRATIONS);
+  const rollbackEntries = listFolder(ROLLBACKS);
+  const migrations = migrationEntries.files;
+  const rollbacks = rollbackEntries.files;
   const fileTexts: Record<string, string> = {};
   for (const [folder, names] of [
     [MIGRATIONS, migrations],
@@ -143,20 +202,30 @@ function readFolders(): MigrationFolders {
   for (const name of visible(rollbacks)) {
     rollbackFirstLines[name] = fileTexts[`${ROLLBACKS}/${name}`].split("\n")[0];
   }
-  const onMain = execFileSync(
-    "git",
-    ["ls-tree", "--name-only", "HEAD^1", "--", `${MIGRATIONS}/`],
-    { encoding: "utf8" },
-  )
-    .split("\n")
-    .filter((line) => line !== "")
-    .map((path) => path.slice(path.lastIndexOf("/") + 1));
   return {
     migrations,
     rollbacks,
     rollbackFirstLines,
     fileTexts,
-    migrationsOnMain: onMain,
+    migrationsOnMain: gitNames([
+      "ls-tree",
+      "--name-only",
+      "HEAD^1",
+      "--",
+      `${MIGRATIONS}/`,
+    ]),
+    // A rename shows as a deletion here, and its new name as an addition.
+    migrationsChangedFromMain: gitNames([
+      "diff",
+      "--name-only",
+      "--no-renames",
+      "--diff-filter=MDT",
+      "HEAD^1",
+      "HEAD",
+      "--",
+      `${MIGRATIONS}/`,
+    ]),
+    subfolders: [...migrationEntries.subfolders, ...rollbackEntries.subfolders],
   };
 }
 

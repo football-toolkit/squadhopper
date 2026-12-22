@@ -13,12 +13,16 @@ function folders({
   firstLines = {},
   texts = {},
   onMain = [],
+  changed = [],
+  subfolders = [],
 }: {
   migrations?: string[];
   rollbacks?: string[];
   firstLines?: Record<string, string>;
   texts?: Record<string, string>;
   onMain?: string[];
+  changed?: string[];
+  subfolders?: string[];
 }): MigrationFolders {
   const rollbackFirstLines: Record<string, string> = {};
   for (const name of rollbacks) {
@@ -30,11 +34,14 @@ function folders({
     rollbackFirstLines,
     fileTexts: texts,
     migrationsOnMain: onMain,
+    migrationsChangedFromMain: changed,
+    subfolders,
   };
 }
 
 const TEAMS = "20261215120000_add_teams.sql";
 const PLAYERS = "20261214120000_add_players.sql";
+const SQUADS = "20261215120000_add_squads.sql"; // same version as TEAMS
 
 test("passes with no migrations", () => {
   expect(findProblems(folders({}))).toEqual([]);
@@ -88,6 +95,17 @@ describe("checks the data-loss line of each rollback", () => {
       firstLines: { [TEAMS]: line },
     });
     expect(findProblems(input)).toEqual([]);
+  });
+
+  test("names a byte-order mark at the start", () => {
+    const input = folders({
+      migrations: [TEAMS],
+      firstLines: { [TEAMS]: "\uFEFF-- Data loss: no." },
+    });
+    const problems = findProblems(input);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(TEAMS);
+    expect(problems[0]).toContain("byte-order mark");
   });
 
   test.each(["-- Drops the teams table", "-- Data loss: maybe"])(
@@ -149,6 +167,92 @@ test("rejects an added migration older than one on main", () => {
   expect(problems).toHaveLength(1);
   expect(problems[0]).toContain(PLAYERS);
   expect(problems[0]).toContain(TEAMS);
+});
+
+describe("rejects changes to a migration already on main", () => {
+  test("edited", () => {
+    const input = folders({
+      migrations: [TEAMS],
+      onMain: [TEAMS],
+      changed: [TEAMS],
+    });
+    const problems = findProblems(input);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(TEAMS);
+    expect(problems[0]).toContain("already on main");
+    expect(problems[0]).toContain("add a new migration");
+  });
+
+  test("deleted", () => {
+    const input = folders({
+      migrations: [],
+      onMain: [TEAMS],
+      changed: [TEAMS],
+    });
+    const problems = findProblems(input);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(TEAMS);
+    expect(problems[0]).toContain("already on main");
+  });
+
+  test("replaced by one with the same version", () => {
+    const input = folders({
+      migrations: [SQUADS],
+      onMain: [TEAMS],
+      changed: [TEAMS],
+    });
+    const problems = findProblems(input);
+    expect(problems).toHaveLength(2);
+    expect(
+      problems.some((p) => p.includes(TEAMS) && p.includes("already on main")),
+    ).toBe(true);
+    expect(
+      problems.some((p) => p.includes(SQUADS) && p.includes("same version")),
+    ).toBe(true);
+  });
+
+  test("ignores dotfiles", () => {
+    const input = folders({ onMain: [".gitkeep"], changed: [".gitkeep"] });
+    expect(findProblems(input)).toEqual([]);
+  });
+
+  test("passes an unchanged migration", () => {
+    const input = folders({
+      migrations: [TEAMS, "20261216120000_add_matches.sql"],
+      onMain: [TEAMS],
+    });
+    expect(findProblems(input)).toEqual([]);
+  });
+});
+
+test("rejects an added migration with the same version as one on main", () => {
+  const input = folders({ migrations: [TEAMS, SQUADS], onMain: [TEAMS] });
+  const problems = findProblems(input);
+  expect(problems).toHaveLength(1);
+  expect(problems[0]).toContain(SQUADS);
+  expect(problems[0]).toContain(TEAMS);
+  expect(problems[0]).toContain("same version");
+});
+
+test("rejects two added migrations with the same version", () => {
+  const input = folders({ migrations: [TEAMS, SQUADS] });
+  const problems = findProblems(input);
+  expect(problems).toHaveLength(1);
+  expect(problems[0]).toContain(TEAMS);
+  expect(problems[0]).toContain(SQUADS);
+  expect(problems[0]).toContain("same version");
+});
+
+describe("names a subfolder instead of crashing", () => {
+  test.each(["supabase/migrations/old", "supabase/rollbacks/old"])(
+    "%s",
+    (path) => {
+      const problems = findProblems(folders({ subfolders: [path] }));
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toContain(path);
+      expect(problems[0]).toContain("folder");
+    },
+  );
 });
 
 test("round-trips the added migrations, newest first", () => {

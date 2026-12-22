@@ -23,4 +23,11 @@ Read these before changing anything under `supabase/`. The flow for people, with
 ## Checking
 
 - Nothing to run locally. CI's `migrations` job checks the files and round-trips the migrations the PR adds, or the newest one, against a temporary Supabase: before, after, rolled back, reapplied.
-- When it fails, open the job's log. The file check lists each problem with what to do. The round trip prints a `diff` between the schema it expected and the one it got.
+- The file check fails when:
+  - a migration has no rollback with the same name, or a rollback has no migration;
+  - a file name doesn't fit, or there's a subfolder;
+  - a rollback's first line isn't the data-loss line, or the file starts with a byte-order mark;
+  - a file contains `CONCURRENTLY` or `VACUUM`;
+  - the PR edits, renames or deletes a migration already on `main`. `db push` compares only versions and would apply nothing, so add a new migration instead;
+  - an added migration is older than one on `main`, or has the same version as one on `main` or as another added one.
+- When it fails, open the job's log. The file check lists each problem with what to do. The round trip names the file and the step: an SQL error, or a `diff` between the schema it expected and the one it got.

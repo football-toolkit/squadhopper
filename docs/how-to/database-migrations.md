@@ -35,7 +35,13 @@ There's nothing to run locally: CI runs the Supabase CLI.
 
 Open the failed `migrations` job on the pull request.
 
-- **"Check the migration files" failed:** it lists each problem as an annotation, with what to do, such as a migration with no rollback, a file name that doesn't fit, a rollback without the data-loss line, a file that contains `CONCURRENTLY` or `VACUUM`, or a migration older than one already on `main`.
+- **"Check the migration files" failed:** it lists each problem as an annotation, with what to do, such as:
+  - a migration with no rollback, or a rollback with no migration;
+  - a file name that doesn't fit, or a subfolder;
+  - a rollback without the data-loss line, or one that starts with a byte-order mark;
+  - a file that contains `CONCURRENTLY` or `VACUUM`;
+  - a migration already on `main` that the pull request edits, renames or deletes (add a new migration instead);
+  - an added migration older than one already on `main`, or with the same version as one on `main` or as another added one.
 - **"Round-trip the migrations" failed:** it prints a `diff` between the schema it expected and the one it got. Lines starting with `+` are left over after the rollback, and lines starting with `-` are missing. The message says which file to fix.
 
 ## One-time setup
