@@ -57,7 +57,7 @@ Chosen options: **"Vercel Deployment Checks gating the release"**, **"Stored rol
 - Good, because a run that fails, is cancelled or times out never reports success. If the last step never runs, the check stays pending and the build stays held.
 - Bad, because `CREATE INDEX CONCURRENTLY` and `VACUUM` are not allowed for now: they can't run inside a transaction, and the round trip runs each file in one. Our tables are small. Revisit when a large table needs them.
 - Bad, because **Force Promote** in Vercel bypasses the check. It's the emergency exit, and the recovery guide says when to use it.
-- Bad, because redeploying an older commit creates a new build whose `db push` fails when the database is ahead of it, so the build stays held. That's safe, but Instant Rollback is the way back.
+- Bad, because redeploying an older commit isn't a safe way back: its commit may already have a success status from its first release, so the new build may not be held. Instant Rollback, which promotes an existing build, is the way back.
 - Bad, because the round trip compares schema dumps exactly. A rollback that adds back a dropped column puts it at the end of the table, so the dumps differ. Such migrations already need the owner's OK and a split; how to compare them is decided when one comes up.
 - Bad, because the flags are CLI v3's, pinned to 3.1.0: `db push` targets the local database unless `--remote` is given. v4 changes them, so the upgrade has to check both workflows.
 - Bad, because the workflow sets the commit status with its own `gh api` calls rather than Vercel's action, so a change to how Vercel reads the check would have to be followed by hand.

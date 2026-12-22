@@ -68,7 +68,7 @@ The owner does this once, in this order. It names where each setting lives. The 
 
 | What went wrong | What to do |
 | --- | --- |
-| The `Migrate` workflow failed (network, wrong secret, paused project) | Fix the cause, then re-run the failed run from the Actions tab. The held build is promoted when it passes |
+| The `Migrate` workflow failed (network, wrong secret, paused project) | Fix the cause. If the failed run belongs to the newest production deployment, re-run it from the Actions tab, and the held build is promoted when it passes. If a newer deployment is already live, leave the old one held |
 | The check failed with "is not on main" | A preview was promoted to production. Its migrations never run. Promote or redeploy a build of `main` instead |
 | The migration itself is wrong and didn't apply | Its transaction rolled it back. Merge a fix |
 | A released migration must be undone | Release a revert migration made from its rollback file, together with the code that matches (see [`supabase/AGENTS.md`](../../supabase/AGENTS.md)) |
@@ -76,8 +76,8 @@ The owner does this once, in this order. It names where each setting lives. The 
 | Emergency, the check can't pass | **Force Promote** the deployment in Vercel, then fix |
 
 - On Hobby, Instant Rollback only goes back to the production deployment just before the current one.
-- Redeploying an older commit fails the check whenever the database is ahead of it, so the build stays held. Use Instant Rollback instead, which promotes an existing build.
-- There's no manual way to start the `Migrate` workflow: a manual run has no deployment to report the check on. Re-run a failed run instead. A re-run keeps the original deployment's details.
+- Don't redeploy an older commit to go back. Its commit may already have a success status from its first release, so don't count on the new build being held. Use Instant Rollback instead, which promotes an existing build.
+- There's no manual way to start the `Migrate` workflow: a manual run has no deployment to report the check on. Re-run a failed run instead, only if it belongs to the newest production deployment. A re-run keeps the original deployment's details.
 
 ## Where next
 

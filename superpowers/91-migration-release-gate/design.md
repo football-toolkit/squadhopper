@@ -153,7 +153,7 @@ This sketch shows the shape. The builder fills in the exact syntax. Decisions in
 - **`concurrency` on the job, not the workflow**, so skipped preview runs don't queue behind a production run. With `cancel-in-progress: false`, a running push is never stopped. GitHub keeps at most one run waiting. If a third deployment arrives, the waiting run is cancelled before it starts and never reports. That older deployment then stays held, which is right: the newer one includes its changes, and its `db push` applies everything pending.
 - **Timeout of 10 minutes.** `link` and `push` take seconds to a minute. Ten minutes leaves room for a slow pooler without letting a hang hold a release for long.
 - **No `workflow_dispatch` trigger.** A manual run has no deployment, so it has no commit to report the check on. To retry, re-run the failed run from the Actions tab. A re-run keeps the original event and its payload.
-- **A redeploy of an older commit** creates a new production build. Its `db push` fails, because the database has migrations the older checkout doesn't, so the build stays held. That is the safe outcome. The recovery guide points to Instant Rollback, which promotes an existing build and creates no event.
+- **A redeploy of an older commit** creates a new production build. Its commit may already have a success status from its first release, so don't count on the build being held. The recovery guide points to Instant Rollback, which promotes an existing build and creates no event.
 
 ### The CI job, `migrations`, in `.github/workflows/ci.yml`
 
@@ -235,7 +235,8 @@ For people. It holds:
   The guide names where each setting lives, never a value.
 - **Recovery:** the issue's table, plus two notes:
   - On Hobby, Instant Rollback only goes back to the production deployment just before the current one, as `set-up-vercel.md` already says.
-  - Redeploying an older commit fails the check whenever the database is ahead of it. Use Instant Rollback.
+  - Don't redeploy an older commit: its commit may already have a success status, so the build may not be held. Use Instant Rollback.
+  - Re-run a failed run only if it belongs to the newest production deployment. If a newer one is live, leave the old one held.
 
 ### Other docs
 
