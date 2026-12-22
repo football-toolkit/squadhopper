@@ -25,16 +25,24 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-      statuses: write # the status action sets the commit status Vercel waits for
-      actions: read # the status action lists this run's jobs
+      statuses: write # to set the commit status Vercel waits for
+    env:
+      # Vercel's Deployment Checks select this name. Renaming it means
+      # updating that setting.
+      CHECK_NAME: Database migrations (production)
+      SHA: ${{ github.event.client_payload.git.sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    # Only the report steps get the token. The check fails closed: only the
+    # last two steps set "success" or "failure". If neither runs, the status
+    # stays "pending" and Vercel keeps the build held.
     steps:
-      # First step: it sets "pending" now, and "success" or "failure" after the
-      # job, from the other steps' results. Vercel's Deployment Checks select
-      # this name. Renaming it means updating that setting.
-      - name: Report the check to Vercel
-        uses: vercel/repository-dispatch/actions/status@30f760c6640485cd92f8c785ef361382555fb712 # v1
-        with:
-          name: Database migrations (production)
+      - name: Report the check as pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh api --method POST --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA"
+          -f state=pending -f context="$CHECK_NAME"
+          -f description="Applying the migrations" -f target_url="$RUN_URL"
 
       # The deployed commit, not the latest main. The full history also
       # fetches main, for the next step.
@@ -48,8 +56,6 @@ jobs:
       # A preview promoted to production in Vercel would bring its branch's
       # migrations. Only a commit on main may migrate production.
       - name: Check the deployed commit is on main
-        env:
-          SHA: ${{ github.event.client_payload.git.sha }}
         run: |
           if ! git merge-base --is-ancestor "$SHA" origin/main; then
             echo "::error::$SHA is not on main, so it can't migrate production. Promote a build of main instead."
@@ -76,9 +82,21 @@ jobs:
           SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
         run: supabase db push --remote --yes
 
-      # A cancelled or timed-out step doesn't count as failed, so without this
-      # the status action would report success and Vercel would release code
-      # whose migration never ran.
-      - name: Fail the check when the run was cancelled
-        if: cancelled()
-        run: exit 1
+      - name: Report the check as passed
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh api --method POST --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA"
+          -f state=success -f context="$CHECK_NAME"
+          -f description="Migrations applied" -f target_url="$RUN_URL"
+
+      # A step failed, or the run was cancelled or timed out.
+      - name: Report the check as failed
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh api --method POST --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA"
+          -f state=failure -f context="$CHECK_NAME"
+          -f description="Migrations not applied: see the run" -f target_url="$RUN_URL"

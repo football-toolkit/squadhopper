@@ -49,7 +49,9 @@ Checked on 2026-12-10, before this design, against the official docs and the sou
    - It sets a **commit status**, not a check run, on `client_payload.git.sha`.
    - Its main step sets "pending". Its post step, after all other steps, sets "failure" if a step's conclusion is `failure`, and "success" otherwise.
    - It needs `statuses: write`, and `actions: read` because it lists the run's jobs. Its only inputs are `name` and `github_token`.
-   - So it must be the first step. A step that was cancelled or timed out isn't `failure`, so a run that times out would report **success** and release code whose migration never ran. The workflow guards against this with a last step (see below).
+   - So it must be the first step. A step that was cancelled or timed out isn't `failure`, so a run that times out would report **success** and release code whose migration never ran.
+   - The final review found worse: the post step waits 5 seconds, then counts any step whose result isn't in yet as `success`. A failed `db push` that reports late would release code whose migration failed.
+   - **The owner's decision:** don't use the action. The workflow sets the commit status itself with `gh api` (see below), so the check fails closed.
 
 Confirmed as the issue says:
 
@@ -108,15 +110,13 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-      statuses: write # the status action sets the commit status Vercel waits for
-      actions: read # the status action lists this run's jobs
+      statuses: write # to set the commit status Vercel waits for
+    env: { CHECK_NAME: Database migrations (production), SHA: client_payload.git.sha, RUN_URL }
     steps:
-      # First step: it sets "pending" now, and "success" or "failure" after the
-      # job, from the other steps' results.
-      - name: Report the check to Vercel
-        uses: vercel/repository-dispatch/actions/status@30f760c6640485cd92f8c785ef361382555fb712 # v1
-        with:
-          name: Database migrations (production)
+      # Each report step: gh api POST repos/$GITHUB_REPOSITORY/statuses/$SHA,
+      # context $CHECK_NAME, target_url $RUN_URL, GH_TOKEN in its own env.
+      - name: Report the check as pending
+        run: gh api … -f state=pending
       - name: Check out the deployed commit
         uses: actions/checkout@<same pin as ci.yml>
         with:
@@ -137,21 +137,23 @@ jobs:
       - name: Apply the migrations
         env: { all three secrets }
         run: supabase db push --remote --yes
-      # A cancelled or timed-out step doesn't count as failed, so without this
-      # the status action would report success and Vercel would release.
-      - name: Fail the check when the run was cancelled
-        if: cancelled()
-        run: exit 1
+      - name: Report the check as passed
+        if: success()
+        run: gh api … -f state=success
+      - name: Report the check as failed
+        if: failure() || cancelled()
+        run: gh api … -f state=failure
 ```
 
 This sketch shows the shape. The builder fills in the exact syntax. Decisions in it:
 
 - **The check name** is `Database migrations (production)`. It is fixed and unique, and it names the environment, as Vercel's docs ask. The owner selects it in Deployment Checks. Renaming it later means updating that setting.
 - **Only a commit on `main` migrates.** A preview promoted to production in Vercel sends a production event for its branch's commit, whose migrations aren't on `main`. Applying them would put unreviewed schema on production and leave every later release held. The step before `link`, with no secrets, fails unless the commit is an ancestor of `origin/main`. Found by the final review; the owner chose this fix.
-- **Secrets only in the steps that need them**, as step `env`. The status step and the checkout never see them.
+- **The check fails closed.** The first step sets `pending`. Only the last two set the result: `success` when every step passed, `failure` when a step failed or the run was cancelled or timed out. If neither runs, the status stays `pending` and Vercel keeps the build held. No third-party action, so no `actions: read` and no Node 20 runtime.
+- **Secrets only in the steps that need them**, as step `env`. The report steps and the checkout never see them, and only the report steps get `GH_TOKEN`.
 - **`concurrency` on the job, not the workflow**, so skipped preview runs don't queue behind a production run. With `cancel-in-progress: false`, a running push is never stopped. GitHub keeps at most one run waiting. If a third deployment arrives, the waiting run is cancelled before it starts and never reports. That older deployment then stays held, which is right: the newer one includes its changes, and its `db push` applies everything pending.
 - **Timeout of 10 minutes.** `link` and `push` take seconds to a minute. Ten minutes leaves room for a slow pooler without letting a hang hold a release for long.
-- **No `workflow_dispatch` trigger.** The status action skips `workflow_dispatch` runs, so a manual run couldn't report the check. To retry, re-run the failed run from the Actions tab. A re-run keeps the original event and its payload.
+- **No `workflow_dispatch` trigger.** A manual run has no deployment, so it has no commit to report the check on. To retry, re-run the failed run from the Actions tab. A re-run keeps the original event and its payload.
 - **A redeploy of an older commit** creates a new production build. Its `db push` fails, because the database has migrations the older checkout doesn't, so the build stays held. That is the safe outcome. The recovery guide points to Instant Rollback, which promotes an existing build and creates no event.
 
 ### The CI job, `migrations`, in `.github/workflows/ci.yml`
@@ -252,12 +254,11 @@ The options and the outcome come from the issue:
 
 Consequences it records:
 
-- The status action's timeout behavior, and the guard step.
+- Why the workflow sets the commit status itself, failing closed, and not with Vercel's status action.
 - Force Promote as the emergency exit.
 - What a redeploy does.
 - The exact-compare limit.
 - The pinned CLI v3 flags, which v4 changes.
-- The action's Node 20 runtime.
 
 It goes under "Stack and architecture" in the index.
 
@@ -278,7 +279,7 @@ The squash merge keeps the probe out of `main`. The owner's OK is asked once, be
 
 ### After the merge, with the owner (the gate)
 
-The migrate workflow can't run before the merge: `repository_dispatch` starts only workflows on `main`, and the status action can't report from a manual run. After the owner's setup:
+The migrate workflow can't run before the merge: `repository_dispatch` starts only workflows on `main`, and a manual run has no deployment to report on. After the owner's setup:
 
 - **Done when 1:** the merge's production deployment starts a migrate run that pushes nothing and reports the check. Preview deployments show skipped runs.
 - **Done when 2:** the next merge's deployment shows as held until the check passes, while the old version keeps serving the production address.

@@ -46,7 +46,7 @@ For the rules:
 
 Chosen options: **"Vercel Deployment Checks gating the release"**, **"Stored rollback files, tested in CI"** and **"`supabase/AGENTS.md`"**.
 
-- **The release gate.** Vercel builds production from `main` as before, then holds the build until the check `Database migrations (production)` passes ([Deployment Checks](https://vercel.com/docs/deployment-checks)). Vercel sends the `vercel.deployment.ready` event to GitHub, and the `Migrate` workflow (`.github/workflows/migrate.yml`) checks out the deployed commit and runs `supabase db push --remote --yes` with three repository secrets. It reports the result with `vercel/repository-dispatch/actions/status`. Only production migrates: preview events skip the job, and a production event for a commit that isn't on `main`, such as a promoted preview, fails the check before any secret is used. Deploys stay with Vercel, and the release can't race the migration.
+- **The release gate.** Vercel builds production from `main` as before, then holds the build until the check `Database migrations (production)` passes ([Deployment Checks](https://vercel.com/docs/deployment-checks)). Vercel sends the `vercel.deployment.ready` event to GitHub, and the `Migrate` workflow (`.github/workflows/migrate.yml`) checks out the deployed commit and runs `supabase db push --remote --yes` with three repository secrets. It reports the result itself, as a commit status set with `gh api`, and fails closed: it sets `pending` first, and `success` only when every step passed. Vercel's own status action counts a step whose result isn't in yet as passed, so a late failure could release code whose migration failed. Only production migrates: preview events skip the job, and a production event for a commit that isn't on `main`, such as a promoted preview, fails the check before any secret is used. Deploys stay with Vercel, and the release can't race the migration.
 - **Rollbacks.** Each migration in `supabase/migrations/` has a rollback with the same name in `supabase/rollbacks/`, whose first line says whether it loses data. History only moves forward: a released migration is undone by releasing a new migration made from its rollback, through the same gate. CI's `migrations` job checks the pairs and round-trips the migrations a pull request adds, or the newest one: before, after, rolled back, reapplied, comparing schema dumps. This keeps the Supabase CLI, which `supabase start` and the rest of Supabase's tooling are built around.
 - **The rules** are in `supabase/AGENTS.md`. Claude Code reads a subdirectory's `AGENTS.md` when it opens a file there ([memory](https://code.claude.com/docs/en/memory)), and other agents follow the same convention. A line in the root `AGENTS.md` points to it, for agents creating a new file there.
 
@@ -54,13 +54,13 @@ Chosen options: **"Vercel Deployment Checks gating the release"**, **"Stored rol
 
 - Good, because a production build goes live only after its migrations were applied, and a failed run keeps the old version serving.
 - Good, because every migration's rollback has been run in CI before it merges.
-- Bad, because the status action treats a cancelled or timed-out step as not failed, so a timed-out run would report success. The workflow's last step runs only when the run is cancelled, and fails on purpose.
+- Good, because a run that fails, is cancelled or times out never reports success. If the last step never runs, the check stays pending and the build stays held.
 - Bad, because `CREATE INDEX CONCURRENTLY` and `VACUUM` are not allowed for now: they can't run inside a transaction, and the round trip runs each file in one. Our tables are small. Revisit when a large table needs them.
 - Bad, because **Force Promote** in Vercel bypasses the check. It's the emergency exit, and the recovery guide says when to use it.
 - Bad, because redeploying an older commit creates a new build whose `db push` fails when the database is ahead of it, so the build stays held. That's safe, but Instant Rollback is the way back.
 - Bad, because the round trip compares schema dumps exactly. A rollback that adds back a dropped column puts it at the end of the table, so the dumps differ. Such migrations already need the owner's OK and a split; how to compare them is decided when one comes up.
 - Bad, because the flags are CLI v3's, pinned to 3.1.0: `db push` targets the local database unless `--remote` is given. v4 changes them, so the upgrade has to check both workflows.
-- Bad, because the status action runs on Node 20. It's pinned to its commit, and Dependabot proposes updates.
+- Bad, because the workflow sets the commit status with its own `gh api` calls rather than Vercel's action, so a change to how Vercel reads the check would have to be followed by hand.
 
 ### Confirmation
 

@@ -68,7 +68,7 @@ The owner does this once, in this order. It names where each setting lives. The 
 
 - On Hobby, Instant Rollback only goes back to the production deployment just before the current one.
 - Redeploying an older commit fails the check whenever the database is ahead of it, so the build stays held. Use Instant Rollback instead, which promotes an existing build.
-- There's no manual way to start the `Migrate` workflow: a manual run couldn't report the check. Re-run a failed run instead. A re-run keeps the original deployment's details.
+- There's no manual way to start the `Migrate` workflow: a manual run has no deployment to report the check on. Re-run a failed run instead. A re-run keeps the original deployment's details.
 
 ## Where next
 
