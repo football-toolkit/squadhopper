@@ -14,6 +14,7 @@ function folders({
   texts = {},
   onMain = [],
   changed = [],
+  rollbacksChanged = [],
   subfolders = [],
 }: {
   migrations?: string[];
@@ -22,6 +23,7 @@ function folders({
   texts?: Record<string, string>;
   onMain?: string[];
   changed?: string[];
+  rollbacksChanged?: string[];
   subfolders?: string[];
 }): MigrationFolders {
   const rollbackFirstLines: Record<string, string> = {};
@@ -35,6 +37,7 @@ function folders({
     fileTexts: texts,
     migrationsOnMain: onMain,
     migrationsChangedFromMain: changed,
+    rollbacksChangedFromMain: rollbacksChanged,
     subfolders,
   };
 }
@@ -220,6 +223,103 @@ describe("rejects changes to a migration already on main", () => {
     const input = folders({
       migrations: [TEAMS, "20261216120000_add_matches.sql"],
       onMain: [TEAMS],
+    });
+    expect(findProblems(input)).toEqual([]);
+  });
+});
+
+describe("rejects changes to a rollback already on main", () => {
+  test("edited", () => {
+    const input = folders({
+      migrations: [TEAMS],
+      onMain: [TEAMS],
+      rollbacksChanged: [TEAMS],
+    });
+    const problems = findProblems(input);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(`supabase/rollbacks/${TEAMS}`);
+    expect(problems[0]).toContain("already on main");
+  });
+
+  test("deleted", () => {
+    const input = folders({
+      migrations: [TEAMS],
+      rollbacks: [],
+      onMain: [TEAMS],
+      rollbacksChanged: [TEAMS],
+    });
+    const problems = findProblems(input);
+    expect(
+      problems.some(
+        (p) =>
+          p.includes(`supabase/rollbacks/${TEAMS}`) &&
+          p.includes("already on main"),
+      ),
+    ).toBe(true);
+  });
+
+  test("passes an unchanged rollback", () => {
+    const input = folders({ migrations: [TEAMS], onMain: [TEAMS] });
+    expect(findProblems(input)).toEqual([]);
+  });
+});
+
+describe("rejects transaction control statements", () => {
+  test.each([
+    ["BEGIN;", "BEGIN"],
+    ["begin work;", "BEGIN WORK"],
+    ["Begin Transaction;", "BEGIN TRANSACTION"],
+    ["create table c1 (id int); commit; create table c2 (id int);", "COMMIT"],
+    ["commit work;", "COMMIT WORK"],
+    ["COMMIT TRANSACTION;", "COMMIT TRANSACTION"],
+    ["rollback;", "ROLLBACK"],
+    ["ROLLBACK WORK;", "ROLLBACK WORK"],
+    ["rollback transaction;", "ROLLBACK TRANSACTION"],
+    ["start transaction;", "START TRANSACTION"],
+    ["START TRANSACTION ISOLATION LEVEL SERIALIZABLE;", "START TRANSACTION"],
+    ["create table c1 (id int);\nCOMMIT", "COMMIT"],
+  ])("%j", (text, statement) => {
+    const input = folders({
+      migrations: [TEAMS],
+      texts: { [`supabase/migrations/${TEAMS}`]: text },
+    });
+    const problems = findProblems(input);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(`supabase/migrations/${TEAMS}`);
+    expect(problems[0]).toContain(statement);
+  });
+
+  test("in a rollback too", () => {
+    const input = folders({
+      migrations: [TEAMS],
+      texts: { [`supabase/rollbacks/${TEAMS}`]: "drop table teams;\ncommit;" },
+    });
+    const problems = findProblems(input);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(`supabase/rollbacks/${TEAMS}`);
+    expect(problems[0]).toContain("COMMIT");
+  });
+
+  test("accepts PL/pgSQL bodies, BEGIN ATOMIC, comments and strings", () => {
+    const text = [
+      "create function touch() returns trigger language plpgsql as $$",
+      "begin",
+      "  new.updated_at := now();",
+      "  return new;",
+      "end;",
+      "$$;",
+      "do $body$ begin perform 1; end $body$;",
+      "create function one() returns int language sql",
+      "begin atomic",
+      "  select 1;",
+      "end;",
+      "-- commit;",
+      "/* rollback; */",
+      "comment on table teams is 'begin; commit;';",
+    ].join("\n");
+    const input = folders({
+      migrations: [TEAMS],
+      texts: { [`supabase/migrations/${TEAMS}`]: text },
     });
     expect(findProblems(input)).toEqual([]);
   });

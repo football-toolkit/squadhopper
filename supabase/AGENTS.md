@@ -14,7 +14,7 @@ Read these before changing anything under `supabase/`. The flow for people, with
 - A migration that would lose data that matters, such as dropping a column that holds data, needs the owner's explicit OK in the PR. Split it so the destructive step comes later, once nothing uses that data.
 - To undo a released migration, release a new migration, `<new timestamp>_revert_<name>.sql`, made from the stored rollback. Its own rollback is the original migration.
 - Never change the production database by hand, in the dashboard or with the CLI. Only the migrate workflow deploys.
-- No `BEGIN` or `COMMIT` in migrations or rollbacks: the runner wraps each file in a transaction, and an explicit `COMMIT` leaves partial changes.
+- No transaction control in migrations or rollbacks: no `BEGIN`, `COMMIT`, `ROLLBACK` or `START TRANSACTION`, in any form. The runner wraps each file in a transaction, and ending it early leaves partial changes with no history row, so the retry fails with "already exists". CI rejects them. A PL/pgSQL body's `begin … end;` is fine.
 - No `CONCURRENTLY` or `VACUUM`: not allowed for now, because our tables are small. They can't run inside a transaction, and CI rejects any file that contains either word. Revisit when a large table needs them.
 - Keep a migration working with the code already live wherever possible. Rolling the code back (Vercel's Instant Rollback) never undoes a migration.
 - Every new table: row-level security on, explicit grants, and a policy.
@@ -27,7 +27,8 @@ Read these before changing anything under `supabase/`. The flow for people, with
   - a migration has no rollback with the same name, or a rollback has no migration;
   - a file name doesn't fit, or there's a subfolder;
   - a rollback's first line isn't the data-loss line, or the file starts with a byte-order mark;
-  - a file contains `CONCURRENTLY` or `VACUUM`;
+  - a file contains `CONCURRENTLY` or `VACUUM`, or a transaction control statement (`BEGIN`, `COMMIT`, `ROLLBACK`, `START TRANSACTION`);
   - the PR edits, renames or deletes a migration already on `main`. `db push` compares only versions and would apply nothing, so add a new migration instead;
+  - the PR edits, renames or deletes a rollback already on `main`. CI round-trips only new migrations, so the change would never be tested;
   - an added migration is older than one on `main`, or has the same version as one on `main` or as another added one.
 - When it fails, open the job's log. The file check lists each problem with what to do. The round trip names the file and the step: an SQL error, or a `diff` between the schema it expected and the one it got.

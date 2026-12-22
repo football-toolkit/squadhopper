@@ -19,6 +19,8 @@ export type MigrationFolders = {
   migrationsOnMain: string[];
   /** Names of migrations on main that this commit edits, deletes or changes the type of. */
   migrationsChangedFromMain: string[];
+  /** Names of rollbacks on main that this commit edits, deletes or changes the type of. */
+  rollbacksChangedFromMain: string[];
   /** Paths of subfolders in either folder, such as "supabase/migrations/old". */
   subfolders: string[];
 };
@@ -30,10 +32,75 @@ const DATA_LOSS_LINE = /^-- Data loss: (yes|no)\b/;
 // Postgres refuses these inside a transaction, and the round trip runs
 // each file in one. Not allowed for now: our tables are small.
 const NO_TRANSACTION = /\b(concurrently|vacuum)\b/i;
+// The runner wraps each file in a transaction. A COMMIT inside it leaves the
+// statements before it applied with no history row, so the retry fails.
+const TRANSACTION_CONTROL =
+  /^(?:begin|commit|rollback|abort|start\s+transaction)(?:\s+(?:work|transaction)\b)?/i;
+const DOLLAR_QUOTE = /\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/y;
 
 const visible = (names: string[]) =>
   names.filter((name) => !name.startsWith("."));
 const versionOf = (name: string) => name.slice(0, 14);
+
+/**
+ * The top-level statements of a SQL file, with comments, quoted strings and
+ * dollar-quoted bodies (such as PL/pgSQL functions) blanked out.
+ */
+export function topLevelStatements(sql: string): string[] {
+  let out = "";
+  let i = 0;
+  while (i < sql.length) {
+    if (sql.startsWith("--", i)) {
+      const end = sql.indexOf("\n", i);
+      i = end < 0 ? sql.length : end;
+      out += " ";
+    } else if (sql.startsWith("/*", i)) {
+      let depth = 1;
+      i += 2;
+      while (i < sql.length && depth > 0) {
+        if (sql.startsWith("/*", i)) {
+          depth++;
+          i += 2;
+        } else if (sql.startsWith("*/", i)) {
+          depth--;
+          i += 2;
+        } else {
+          i++;
+        }
+      }
+      out += " ";
+    } else if (sql[i] === "'" || sql[i] === '"') {
+      const quote = sql[i];
+      i++;
+      while (i < sql.length) {
+        if (sql[i] === quote && sql[i + 1] === quote) {
+          i += 2;
+        } else if (sql[i] === quote) {
+          i++;
+          break;
+        } else {
+          i++;
+        }
+      }
+      out += " x ";
+    } else {
+      DOLLAR_QUOTE.lastIndex = i;
+      const tag = DOLLAR_QUOTE.exec(sql)?.[0];
+      if (tag === undefined) {
+        out += sql[i];
+        i++;
+      } else {
+        const end = sql.indexOf(tag, i + tag.length);
+        i = end < 0 ? sql.length : end + tag.length;
+        out += " x ";
+      }
+    }
+  }
+  return out
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter((statement) => statement !== "");
+}
 
 export function findProblems(folders: MigrationFolders): string[] {
   const migrations = visible(folders.migrations);
@@ -68,6 +135,16 @@ export function findProblems(folders: MigrationFolders): string[] {
       const match = NO_TRANSACTION.exec(
         folders.fileTexts[`${folder}/${name}`] ?? "",
       );
+      const control = topLevelStatements(
+        folders.fileTexts[`${folder}/${name}`] ?? "",
+      )
+        .map((statement) => TRANSACTION_CONTROL.exec(statement)?.[0])
+        .find((found) => found !== undefined);
+      if (control !== undefined) {
+        problems.push(
+          `${folder}/${name}: ${control.toUpperCase().replace(/\s+/g, " ")} is not allowed. CI and db push run each file in one transaction, and ending it early leaves the statements before it applied with no history row, so the retry fails with "already exists". Remove it.`,
+        );
+      }
       if (match) {
         problems.push(
           `${folder}/${name}: ${match[1].toUpperCase()} is not allowed for now. It can't run inside a transaction, and CI runs each file in one; our tables are small enough to do without it. Remove it.`,
@@ -108,6 +185,13 @@ export function findProblems(folders: MigrationFolders): string[] {
   for (const name of visible(folders.migrationsChangedFromMain)) {
     problems.push(
       `${MIGRATIONS}/${name} is already on main, and this pull request edits, renames or deletes it. db push compares only versions, so production would never get the change: restore it as it is on main, and add a new migration instead.`,
+    );
+  }
+
+  // CI round-trips only new migrations, so a changed rollback would never be tested.
+  for (const name of visible(folders.rollbacksChangedFromMain)) {
+    problems.push(
+      `${ROLLBACKS}/${name} is already on main, and this pull request edits, renames or deletes it. CI round-trips only new migrations, so the change would never be tested: restore it as it is on main. To undo a released migration, add a revert migration (see supabase/AGENTS.md).`,
     );
   }
 
@@ -224,6 +308,16 @@ function readFolders(): MigrationFolders {
       "HEAD",
       "--",
       `${MIGRATIONS}/`,
+    ]),
+    rollbacksChangedFromMain: gitNames([
+      "diff",
+      "--name-only",
+      "--no-renames",
+      "--diff-filter=MDT",
+      "HEAD^1",
+      "HEAD",
+      "--",
+      `${ROLLBACKS}/`,
     ]),
     subfolders: [...migrationEntries.subfolders, ...rollbackEntries.subfolders],
   };

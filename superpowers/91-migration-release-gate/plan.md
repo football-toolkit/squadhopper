@@ -48,13 +48,15 @@
     fileTexts: Record<string, string>; // "supabase/<folder>/<name>" → the file's text
     migrationsOnMain: string[]; // file names in supabase/migrations at HEAD^1
     migrationsChangedFromMain: string[]; // migrations on main this commit edits, deletes or changes the type of
+    rollbacksChangedFromMain: string[]; // the same, for rollbacks on main
     subfolders: string[]; // paths of subfolders in either folder
   };
   export function findProblems(folders: MigrationFolders): string[];
   export function pickRoundTrip(folders: MigrationFolders): string[]; // 14-digit versions, newest first
+  export function topLevelStatements(sql: string): string[]; // statements, with comments, strings and dollar-quoted bodies blanked
   ```
   Both ignore names that start with `.`. When run directly (`import.meta.main`), the script:
-  - reads the two folders, files and subfolders apart (a missing folder counts as empty), the text of every file, `git ls-tree --name-only HEAD^1 -- supabase/migrations/` and `git diff --name-only --no-renames --diff-filter=MDT HEAD^1 HEAD -- supabase/migrations/` (basenames; a rename shows as a deletion plus an addition);
+  - reads the two folders, files and subfolders apart (a missing folder counts as empty), the text of every file, `git ls-tree --name-only HEAD^1 -- supabase/migrations/` and `git diff --name-only --no-renames --diff-filter=MDT HEAD^1 HEAD -- supabase/migrations/`, and the same for `supabase/rollbacks/` (basenames; a rename shows as a deletion plus an addition);
   - on problems, prints each one and exits 1;
   - otherwise prints the versions to round-trip, or `No migrations to check`;
   - writes `versions=<space-separated versions>` to `$GITHUB_OUTPUT` when that variable is set. The value is empty when there is nothing to round-trip.
@@ -74,6 +76,8 @@
     - `rejects changes to a migration already on main`: edited, deleted, and replaced by one with the same version each give a problem naming the file and "already on main". Dotfiles and an unchanged migration pass.
     - `rejects an added migration with the same version as one on main`, and `rejects two added migrations with the same version` → one problem naming both files and "same version".
     - `names a subfolder instead of crashing`, in each folder → one problem naming its path.
+    - `rejects changes to a rollback already on main`: edited and deleted each give a problem naming the rollback and "already on main". An unchanged rollback passes.
+    - `rejects transaction control statements`: `BEGIN`, `COMMIT`, `ROLLBACK` and `START TRANSACTION`, with the `WORK`/`TRANSACTION` forms, in any case, in a migration or a rollback → one problem naming the file and the statement. A PL/pgSQL body, `BEGIN ATOMIC`, comments and strings pass.
   - `round-trips the added migrations, newest first`: main has `20261201000000_a.sql`, and the PR adds `20261210000000_b.sql` and `20261211000000_c.sql` → `["20261211000000", "20261210000000"]`.
   - `round-trips the newest migration when the PR adds none`: main and HEAD both have `…_a.sql` and `…_b.sql` → the newer version only.
 - [ ] **Step 2: Run** `npx vitest run scripts/__tests__/check-migration-files.test.ts`. Expected: FAIL, the module isn't found.

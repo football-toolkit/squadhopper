@@ -166,7 +166,9 @@ A second job next to `checks`. It runs in parallel, so the PR's wait barely grow
    - a file name isn't `<14 digits>_<snake_case>.sql`;
    - a rollback's first line isn't `-- Data loss: yes…` or `-- Data loss: no…`;
    - a migration or rollback contains `CONCURRENTLY` or `VACUUM`, in any case;
+   - a migration or rollback has a top-level transaction control statement: `BEGIN`, `COMMIT`, `ROLLBACK`, `ABORT` or `START TRANSACTION`, with or without `WORK`/`TRANSACTION`, in any case. Comments, quoted strings and dollar-quoted bodies are skipped, so a PL/pgSQL `begin … end;` passes. With CLI 3.1.0, a `COMMIT` mid-file makes `db push` fail with the statements before it applied and no history row, so the retry fails with "already exists". Added after the second PR review;
    - the PR edits, renames or deletes a migration already on `main` (`git diff --name-only --no-renames --diff-filter=MDT HEAD^1 HEAD -- supabase/migrations/`, ignoring dotfiles). `db push` 3.1.0 compares only versions, so it would print "up to date", exit 0 and apply nothing. Added after the PR review;
+   - the PR edits, renames or deletes a rollback already on `main` (the same `git diff`, on `supabase/rollbacks/`). CI round-trips only new migrations, so the change would never be tested. Added after the second PR review;
    - an added migration has the same version as one on `main`, or as another added one;
    - a file in either folder is a subfolder, or a rollback starts with a byte-order mark;
    - a migration the PR adds is older than a migration already on `main`. `db push` would refuse it after the merge, because the database is ahead of it, and the release would stay held. Catching it here is cheaper.
@@ -206,7 +208,7 @@ With `supabase/CLAUDE.md` (new), which imports it for Claude Code. From the issu
 - A migration that would lose data that matters (such as dropping a column that holds data) needs the owner's explicit OK in the PR. Split it so the destructive step comes later, once nothing uses that data.
 - To undo a released migration, release `<new timestamp>_revert_<name>.sql`, made from the stored rollback. That new migration gets a rollback too: the original migration.
 - Never change the production database by hand. Only the migrate workflow deploys.
-- No `BEGIN`/`COMMIT` in migrations or rollbacks. No `CONCURRENTLY` or `VACUUM`: not allowed for now, because our tables are small. Revisit when a large table needs them.
+- No transaction control (`BEGIN`, `COMMIT`, `ROLLBACK`, `START TRANSACTION`) in migrations or rollbacks. No `CONCURRENTLY` or `VACUUM`: not allowed for now, because our tables are small. Revisit when a large table needs them.
 - A migration keeps working with the code already live wherever possible. Rolling the code back (Instant Rollback) never undoes a migration.
 - Every new table: row-level security on, explicit grants, and a policy. The details come with the Data API in the user profile Feature.
 - Naming: plural table names, singular column names, snake_case.

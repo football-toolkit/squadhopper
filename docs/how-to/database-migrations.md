@@ -25,7 +25,7 @@ flowchart TD
 - Put the migration in `supabase/migrations/<timestamp>_<name>.sql`, and its rollback in `supabase/rollbacks/` with the same file name.
 - `<timestamp>` is 14 digits, `YYYYMMDDHHMMSS` in UTC: run `date -u +%Y%m%d%H%M%S`. `<name>` is snake_case, e.g. `20261215120000_add_teams.sql`. It must be newer than every migration already on `main`.
 - Start the rollback's first line with `-- Data loss: yes` or `-- Data loss: no`, then a short reason, e.g. `-- Data loss: yes. Drops the teams table and everything saved in it.`
-- No `BEGIN` or `COMMIT`. No `CONCURRENTLY` or `VACUUM` either: not allowed for now, because our tables are small. Revisit when a large table needs them. Every new table gets row-level security, explicit grants and a policy.
+- No transaction control: no `BEGIN`, `COMMIT`, `ROLLBACK` or `START TRANSACTION` (a PL/pgSQL body's `begin … end;` is fine). No `CONCURRENTLY` or `VACUUM` either: not allowed for now, because our tables are small. Revisit when a large table needs them. Every new table gets row-level security, explicit grants and a policy.
 - A migration that would lose data that matters needs the owner's OK in the pull request, and is split so the destructive step comes later.
 - The full list of rules is in [`supabase/AGENTS.md`](../../supabase/AGENTS.md).
 
@@ -39,8 +39,9 @@ Open the failed `migrations` job on the pull request.
   - a migration with no rollback, or a rollback with no migration;
   - a file name that doesn't fit, or a subfolder;
   - a rollback without the data-loss line, or one that starts with a byte-order mark;
-  - a file that contains `CONCURRENTLY` or `VACUUM`;
+  - a file that contains `CONCURRENTLY` or `VACUUM`, or a transaction control statement;
   - a migration already on `main` that the pull request edits, renames or deletes (add a new migration instead);
+  - a rollback already on `main` that the pull request edits, renames or deletes;
   - an added migration older than one already on `main`, or with the same version as one on `main` or as another added one.
 - **"Round-trip the migrations" failed:** the error annotation names the file to fix and the step that failed.
   - **An SQL error** while running the rollback, or while applying the migration a second time: psql's error is just above the annotation.
