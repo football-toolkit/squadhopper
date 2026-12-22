@@ -15,7 +15,7 @@ Read these before changing anything under `supabase/`. The flow for people, with
 - To undo a released migration, release a new migration, `<new timestamp>_revert_<name>.sql`, made from the stored rollback. Its own rollback is the original migration.
 - Never change the production database by hand, in the dashboard or with the CLI. Only the migrate workflow deploys.
 - No `BEGIN` or `COMMIT` in migrations or rollbacks: the runner wraps each file in a transaction, and an explicit `COMMIT` leaves partial changes.
-- Put a statement that can't run in a transaction, such as `CREATE INDEX CONCURRENTLY`, in a migration of its own, written so it can run twice (`IF NOT EXISTS`).
+- No `CONCURRENTLY` or `VACUUM`: not allowed for now, because our tables are small. They can't run inside a transaction, and CI rejects any file that contains either word. Revisit when a large table needs them.
 - Keep a migration working with the code already live wherever possible. Rolling the code back (Vercel's Instant Rollback) never undoes a migration.
 - Every new table: row-level security on, explicit grants, and a policy.
 - Naming: plural table names, singular column names, snake_case.

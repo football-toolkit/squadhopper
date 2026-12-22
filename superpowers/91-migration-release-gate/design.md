@@ -61,7 +61,7 @@ Confirmed as the issue says:
 - `migration repair` "updates the tracking table only — it does not apply or revert any SQL" ([deployment guide](https://supabase.com/docs/guides/deployment/database-migrations)).
 - Explicit `BEGIN`/`COMMIT` breaks the runner's transaction wrapper and leaves partial changes ([KB](https://supabase.com/kb/troubleshooting/partial-migrations-and-schema-inconsistencies-from-embedded-transactions)).
 - The Free plan has no automatic backups ([KB](https://supabase.com/kb/faqs/platform/free-plan-backups)).
-- `db push` runs each migration in a transaction, together with its history row. One exception, from the CLI's notes: `CREATE INDEX CONCURRENTLY`, `VACUUM` and similar statements can't run in a transaction. The runner commits what came before them, so a failure after that point leaves a migration half applied with no history row. This becomes a rule.
+- `db push` runs each migration in a transaction, together with its history row. One exception, from the CLI's notes: `CREATE INDEX CONCURRENTLY`, `VACUUM` and similar statements can't run in a transaction. The runner commits what came before them, so a failure after that point leaves a migration half applied with no history row. The round trip runs each file in one transaction, where Postgres refuses them. The owner's decision: not allowed for now, because our tables are small; revisit when a large table needs them. The file check rejects them.
 - Claude Code reads a subdirectory's `AGENTS.md` "when Claude opens a file there with the Read tool and that subdirectory has none of the three `CLAUDE.md` files of its own" ([memory](https://code.claude.com/docs/en/memory)). `supabase/` has no `CLAUDE.md`, and the root pointer covers creating new files there.
 
 ## Approaches
@@ -158,6 +158,7 @@ A second job next to `checks`. It runs in parallel, so the PR's wait barely grow
    - a migration has no rollback with the same name, or a rollback has no migration;
    - a file name isn't `<14 digits>_<snake_case>.sql`;
    - a rollback's first line isn't `-- Data loss: yes…` or `-- Data loss: no…`;
+   - a migration or rollback contains `CONCURRENTLY` or `VACUUM`, in any case;
    - a migration the PR adds is older than a migration already on `main`. `db push` would refuse it after the merge, because the database is ahead of it, and the release would stay held. Catching it here is cheaper.
 
    It writes the migrations to round-trip to the step's output: those the PR adds, newest first, or the newest one when the PR adds none. With no migrations at all, it writes nothing and the job ends green: "No migrations to check".
@@ -193,7 +194,7 @@ From the issue's point 3, plus what the checks above found:
 - A migration that would lose data that matters (such as dropping a column that holds data) needs the owner's explicit OK in the PR. Split it so the destructive step comes later, once nothing uses that data.
 - To undo a released migration, release `<new timestamp>_revert_<name>.sql`, made from the stored rollback. That new migration gets a rollback too: the original migration.
 - Never change the production database by hand. Only the migrate workflow deploys.
-- No `BEGIN`/`COMMIT` in migrations or rollbacks. Put a statement that can't run in a transaction (`CREATE INDEX CONCURRENTLY` and the like) in a migration of its own, written so it can run twice (`IF NOT EXISTS`).
+- No `BEGIN`/`COMMIT` in migrations or rollbacks. No `CONCURRENTLY` or `VACUUM`: not allowed for now, because our tables are small. Revisit when a large table needs them.
 - A migration keeps working with the code already live wherever possible. Rolling the code back (Instant Rollback) never undoes a migration.
 - Every new table: row-level security on, explicit grants, and a policy. The details come with the Data API in the user profile Feature.
 - Naming: plural table names, singular column names, snake_case.

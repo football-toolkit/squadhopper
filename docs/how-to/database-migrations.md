@@ -25,7 +25,7 @@ flowchart TD
 - Put the migration in `supabase/migrations/<timestamp>_<name>.sql`, and its rollback in `supabase/rollbacks/` with the same file name.
 - `<timestamp>` is 14 digits, `YYYYMMDDHHMMSS` in UTC: run `date -u +%Y%m%d%H%M%S`. `<name>` is snake_case, e.g. `20261215120000_add_teams.sql`. It must be newer than every migration already on `main`.
 - Start the rollback's first line with `-- Data loss: yes` or `-- Data loss: no`, then a short reason, e.g. `-- Data loss: yes. Drops the teams table and everything saved in it.`
-- No `BEGIN` or `COMMIT`. Every new table gets row-level security, explicit grants and a policy.
+- No `BEGIN` or `COMMIT`. No `CONCURRENTLY` or `VACUUM` either: not allowed for now, because our tables are small. Revisit when a large table needs them. Every new table gets row-level security, explicit grants and a policy.
 - A migration that would lose data that matters needs the owner's OK in the pull request, and is split so the destructive step comes later.
 - The full list of rules is in [`supabase/AGENTS.md`](../../supabase/AGENTS.md).
 
@@ -35,7 +35,7 @@ There's nothing to run locally: CI runs the Supabase CLI.
 
 Open the failed `migrations` job on the pull request.
 
-- **"Check the migration files" failed:** it lists each problem as an annotation, with what to do, such as a migration with no rollback, a file name that doesn't fit, a rollback without the data-loss line, or a migration older than one already on `main`.
+- **"Check the migration files" failed:** it lists each problem as an annotation, with what to do, such as a migration with no rollback, a file name that doesn't fit, a rollback without the data-loss line, a file that contains `CONCURRENTLY` or `VACUUM`, or a migration older than one already on `main`.
 - **"Round-trip the migrations" failed:** it prints a `diff` between the schema it expected and the one it got. Lines starting with `+` are left over after the rollback, and lines starting with `-` are missing. The message says which file to fix.
 
 ## One-time setup

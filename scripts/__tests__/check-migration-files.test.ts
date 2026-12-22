@@ -11,11 +11,13 @@ function folders({
   migrations = [],
   rollbacks = migrations,
   firstLines = {},
+  texts = {},
   onMain = [],
 }: {
   migrations?: string[];
   rollbacks?: string[];
   firstLines?: Record<string, string>;
+  texts?: Record<string, string>;
   onMain?: string[];
 }): MigrationFolders {
   const rollbackFirstLines: Record<string, string> = {};
@@ -26,6 +28,7 @@ function folders({
     migrations,
     rollbacks,
     rollbackFirstLines,
+    fileTexts: texts,
     migrationsOnMain: onMain,
   };
 }
@@ -101,6 +104,43 @@ describe("checks the data-loss line of each rollback", () => {
       expect(problems[0]).toContain("-- Data loss: no");
     },
   );
+});
+
+describe("rejects statements that can't run in a transaction", () => {
+  test.each([
+    [
+      "supabase/migrations",
+      "create index concurrently teams_name on teams (name);",
+      "CONCURRENTLY",
+    ],
+    ["supabase/migrations", "VACUUM ANALYZE teams;", "VACUUM"],
+    [
+      "supabase/rollbacks",
+      "drop index Concurrently teams_name;",
+      "CONCURRENTLY",
+    ],
+  ])("%s: %j", (folder, text, keyword) => {
+    const input = folders({
+      migrations: [TEAMS],
+      texts: { [`${folder}/${TEAMS}`]: text },
+    });
+    const problems = findProblems(input);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(`${folder}/${TEAMS}`);
+    expect(problems[0]).toContain(keyword);
+    expect(problems[0]).toContain("not allowed for now");
+  });
+
+  test("accepts names that only contain the word", () => {
+    const input = folders({
+      migrations: [TEAMS],
+      texts: {
+        [`supabase/migrations/${TEAMS}`]:
+          "create table vacuum_cleaners (id bigint);",
+      },
+    });
+    expect(findProblems(input)).toEqual([]);
+  });
 });
 
 test("rejects an added migration older than one on main", () => {

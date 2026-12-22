@@ -55,6 +55,7 @@ Chosen options: **"Vercel Deployment Checks gating the release"**, **"Stored rol
 - Good, because a production build goes live only after its migrations were applied, and a failed run keeps the old version serving.
 - Good, because every migration's rollback has been run in CI before it merges.
 - Bad, because the status action treats a cancelled or timed-out step as not failed, so a timed-out run would report success. The workflow's last step runs only when the run is cancelled, and fails on purpose.
+- Bad, because `CREATE INDEX CONCURRENTLY` and `VACUUM` are not allowed for now: they can't run inside a transaction, and the round trip runs each file in one. Our tables are small. Revisit when a large table needs them.
 - Bad, because **Force Promote** in Vercel bypasses the check. It's the emergency exit, and the recovery guide says when to use it.
 - Bad, because redeploying an older commit creates a new build whose `db push` fails when the database is ahead of it, so the build stays held. That's safe, but Instant Rollback is the way back.
 - Bad, because the round trip compares schema dumps exactly. A rollback that adds back a dropped column puts it at the end of the table, so the dumps differ. Such migrations already need the owner's OK and a split; how to compare them is decided when one comes up.

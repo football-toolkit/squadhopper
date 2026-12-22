@@ -13,6 +13,8 @@ export type MigrationFolders = {
   rollbacks: string[];
   /** Rollback file name → its first line. */
   rollbackFirstLines: Record<string, string>;
+  /** "supabase/<folder>/<name>" → the file's text. */
+  fileTexts: Record<string, string>;
   /** File names in supabase/migrations at HEAD^1, the tip of main on a PR. */
   migrationsOnMain: string[];
 };
@@ -21,6 +23,9 @@ const MIGRATIONS = "supabase/migrations";
 const ROLLBACKS = "supabase/rollbacks";
 const FILE_NAME = /^(\d{14})_([a-z][a-z0-9]*(?:_[a-z0-9]+)*)\.sql$/;
 const DATA_LOSS_LINE = /^-- Data loss: (yes|no)\b/;
+// Postgres refuses these inside a transaction, and the round trip runs
+// each file in one. Not allowed for now: our tables are small.
+const NO_TRANSACTION = /\b(concurrently|vacuum)\b/i;
 
 const visible = (names: string[]) =>
   names.filter((name) => !name.startsWith("."));
@@ -39,6 +44,22 @@ export function findProblems(folders: MigrationFolders): string[] {
       if (!FILE_NAME.test(name)) {
         problems.push(
           `${folder}/${name}: rename it to <14-digit UTC timestamp>_<snake_case_name>.sql, such as 20261215120000_add_teams.sql.`,
+        );
+      }
+    }
+  }
+
+  for (const [folder, names] of [
+    [MIGRATIONS, migrations],
+    [ROLLBACKS, rollbacks],
+  ] as const) {
+    for (const name of names) {
+      const match = NO_TRANSACTION.exec(
+        folders.fileTexts[`${folder}/${name}`] ?? "",
+      );
+      if (match) {
+        problems.push(
+          `${folder}/${name}: ${match[1].toUpperCase()} is not allowed for now. It can't run inside a transaction, and CI runs each file in one; our tables are small enough to do without it. Remove it.`,
         );
       }
     }
@@ -107,13 +128,20 @@ function listFolder(folder: string): string[] {
 }
 
 function readFolders(): MigrationFolders {
+  const migrations = listFolder(MIGRATIONS);
   const rollbacks = listFolder(ROLLBACKS);
+  const fileTexts: Record<string, string> = {};
+  for (const [folder, names] of [
+    [MIGRATIONS, migrations],
+    [ROLLBACKS, rollbacks],
+  ] as const) {
+    for (const name of visible(names)) {
+      fileTexts[`${folder}/${name}`] = readFileSync(join(folder, name), "utf8");
+    }
+  }
   const rollbackFirstLines: Record<string, string> = {};
   for (const name of visible(rollbacks)) {
-    rollbackFirstLines[name] = readFileSync(
-      join(ROLLBACKS, name),
-      "utf8",
-    ).split("\n")[0];
+    rollbackFirstLines[name] = fileTexts[`${ROLLBACKS}/${name}`].split("\n")[0];
   }
   const onMain = execFileSync(
     "git",
@@ -124,9 +152,10 @@ function readFolders(): MigrationFolders {
     .filter((line) => line !== "")
     .map((path) => path.slice(path.lastIndexOf("/") + 1));
   return {
-    migrations: listFolder(MIGRATIONS),
+    migrations,
     rollbacks,
     rollbackFirstLines,
+    fileTexts,
     migrationsOnMain: onMain,
   };
 }
