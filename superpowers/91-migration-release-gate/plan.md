@@ -45,13 +45,16 @@
     migrations: string[]; // file names in supabase/migrations on this commit
     rollbacks: string[]; // file names in supabase/rollbacks on this commit
     rollbackFirstLines: Record<string, string>; // rollback file name → its first line
+    fileTexts: Record<string, string>; // "supabase/<folder>/<name>" → the file's text
     migrationsOnMain: string[]; // file names in supabase/migrations at HEAD^1
+    migrationsChangedFromMain: string[]; // migrations on main this commit edits, deletes or changes the type of
+    subfolders: string[]; // paths of subfolders in either folder
   };
   export function findProblems(folders: MigrationFolders): string[];
   export function pickRoundTrip(folders: MigrationFolders): string[]; // 14-digit versions, newest first
   ```
   Both ignore names that start with `.`. When run directly (`import.meta.main`), the script:
-  - reads the two folders (a missing folder counts as empty) and `git ls-tree --name-only HEAD^1 -- supabase/migrations/` (basenames);
+  - reads the two folders, files and subfolders apart (a missing folder counts as empty), the text of every file, `git ls-tree --name-only HEAD^1 -- supabase/migrations/` and `git diff --name-only --no-renames --diff-filter=MDT HEAD^1 HEAD -- supabase/migrations/` (basenames; a rename shows as a deletion plus an addition);
   - on problems, prints each one and exits 1;
   - otherwise prints the versions to round-trip, or `No migrations to check`;
   - writes `versions=<space-separated versions>` to `$GITHUB_OUTPUT` when that variable is set. The value is empty when there is nothing to round-trip.
@@ -65,6 +68,12 @@
   - `rejects file names that are not <14 digits>_<snake_case>.sql`: `2026121512000_add_teams.sql` (13 digits), `20261215120000_Add-Teams.sql` and `20261215120000_add_teams.txt` each give a problem naming the file.
   - `checks the data-loss line of each rollback`: `-- Data loss: yes. Drops the teams table.`, `-- Data loss: no.` and `-- Data loss: no.\r` pass. `-- Drops the teams table` and `-- Data loss: maybe` each give a problem that quotes the expected start.
   - `rejects an added migration older than one on main`: main has `20261215120000_add_teams.sql`, and the PR adds `20261214120000_add_players.sql` → one problem naming both files.
+  - Added after the owner's decisions and the PR review:
+    - `rejects statements that can't run in a transaction`: `CONCURRENTLY` or `VACUUM`, in any case, in a migration or a rollback → one problem naming the file, the word and "not allowed for now". A name that only contains the word, such as `vacuum_cleaners`, passes.
+    - `names a byte-order mark at the start` of a rollback → one problem that says "byte-order mark".
+    - `rejects changes to a migration already on main`: edited, deleted, and replaced by one with the same version each give a problem naming the file and "already on main". Dotfiles and an unchanged migration pass.
+    - `rejects an added migration with the same version as one on main`, and `rejects two added migrations with the same version` → one problem naming both files and "same version".
+    - `names a subfolder instead of crashing`, in each folder → one problem naming its path.
   - `round-trips the added migrations, newest first`: main has `20261201000000_a.sql`, and the PR adds `20261210000000_b.sql` and `20261211000000_c.sql` → `["20261211000000", "20261210000000"]`.
   - `round-trips the newest migration when the PR adds none`: main and HEAD both have `…_a.sql` and `…_b.sql` → the newer version only.
 - [ ] **Step 2: Run** `npx vitest run scripts/__tests__/check-migration-files.test.ts`. Expected: FAIL, the module isn't found.
@@ -91,8 +100,8 @@
 
 - [ ] **Step 1: Write `scripts/round-trip-migrations.sh`** (`#!/usr/bin/env bash`, `set -euo pipefail`):
   - `db` is the one container named by `docker ps --filter 'name=^supabase_db_' --format '{{.Names}}'`. If there isn't exactly one, it fails with a message.
-  - `dump <file>`: `supabase db dump -f "$file"`, then `sed -i -E '/^\\(un)?restrict /d' "$file"`.
-  - `run_sql <file>`: `docker exec -i -e PGPASSWORD=postgres "$db" psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction -q -f - < "$file"`. `--single-transaction` needs `-f`, so it reads stdin through `-f -`. `postgres` is the local stack's fixed development password, not a secret.
+  - `dump <file>`: `supabase db dump -f "$file"`. CLI 3.1.0 already drops the `\restrict` lines with the other comments, so the dump needs no filter.
+  - `run_sql <file> <message>`: `docker exec -i -e PGPASSWORD=postgres "$db" psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction -q -f - < "$file"`. `--single-transaction` needs `-f`, so it reads stdin through `-f -`. `postgres` is the local stack's fixed development password, not a secret. On an error, it prints `::error file=<file>::<message>`, which names the step (running the rollback, or the second apply), and exits 1.
   - For each version `V` in the arguments, in the given order:
     - `m` is the one file `supabase/migrations/${V}_*.sql`, and `r` is `supabase/rollbacks/$(basename "$m")`.
     - `n` is the number of migrations whose version is `>= V`.
@@ -150,7 +159,7 @@
 
 **Files:** Create `supabase/AGENTS.md`. Modify `AGENTS.md` (Code section).
 
-- [ ] **Step 1: Write `supabase/AGENTS.md`** with each rule in the design's "Rules" list, worded as instructions, plus where to read a failed `migrations` run (the file check's list, or the round trip's `diff`) and a link to the how-to guide (`../docs/how-to/database-migrations.md`, Task 5).
+- [ ] **Step 1: Write `supabase/AGENTS.md`** with each rule in the design's "Rules" list, worded as instructions, plus where to read a failed `migrations` run (the file check's list, or the round trip's annotation for an SQL error or its `diff`) and a link to the how-to guide (`../docs/how-to/database-migrations.md`, Task 5).
 - [ ] **Step 2: Add the pointer** as the Code section's first bullet in the root `AGENTS.md`: "Before changing anything under `supabase/`, read `supabase/AGENTS.md`."
 - [ ] **Step 3: Check** `grep -c "^- " supabase/AGENTS.md`. Expected: at least 10, one per design rule. `grep -n "supabase/AGENTS.md" AGENTS.md`. Expected: one line.
 - [ ] **Step 4: Commit**
