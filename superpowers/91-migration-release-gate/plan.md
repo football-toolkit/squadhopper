@@ -14,7 +14,7 @@
 
 - No new dependencies, and nothing installed locally: no Supabase CLI, no Docker, no actionlint. Only project dependencies run locally. Workflows are proven in CI and, after the merge, with the owner.
 - No secret values anywhere: not in files, commits, logs, the PR or the conversation. The workflow reads the repository secrets `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` and `SUPABASE_PROJECT_ID`, by name only.
-- Pins, copied from `ci.yml`: `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`, `actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0`, `supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0` with `version: 3.1.0`. From the design: `vercel/repository-dispatch/actions/status@30f760c6640485cd92f8c785ef361382555fb712 # v1`.
+- Pins, copied from `ci.yml`: `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`, `actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0`, `supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0` with `version: 3.1.0`. No third-party action reports the check: `migrate.yml` sets the commit status itself with `gh api`.
 - Fixed names: the check `Database migrations (production)`, the CI job `migrations`, the workflow `Migrate` in `.github/workflows/migrate.yml`, the concurrency group `migrate-production`.
 - File names: `<14 digits>_<snake_case>.sql`, the same name in `supabase/migrations/` and `supabase/rollbacks/`. A rollback's first line starts with `-- Data loss: yes` or `-- Data loss: no`.
 - Run the checker as `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-migration-files.ts`. `package.json` has no `type`, so Node detects ES module syntax and would otherwise warn on every run. The design's `.ts` name stays.
@@ -27,8 +27,8 @@
 - **The first migration is round-tripped.** With one migration, `db reset --last 1` must apply none. Read from the CLI 3.1.0 source: `--last` equal to the total resolves to version `"-"`, and no version is `<= "-"`. The probe in Task 8 is the only migration, so it proves this case. If the reset errors instead, stop and report: don't work around it.
 - **`.gitkeep` and other dotfiles in the two folders** are ignored, not reported as bad names. Task 1 has a test.
 - **A rollback saved with Windows line endings** (`-- Data loss: no.\r`) still passes the first-line check. Task 1 has a test.
-- **A cancelled or timed-out migrate run reports failure, not success.** It can't run before the merge, so the reviewer checks that `Fail the check when the run was cancelled` (`if: cancelled()`, `exit 1`) is the last step and the status step is the first. Task 3 greps for both.
-- **Preview deployments never migrate**, and the secrets never reach the status or checkout steps. Task 3 greps for the job's `if` and checks that the secrets appear only in the `link` and `push` steps' `env`.
+- **A failed, cancelled or timed-out migrate run never reports success.** It can't run before the merge, so the reviewer checks that the first step sets `pending`, `Report the check as passed` runs only `if: success()`, and `Report the check as failed` runs `if: failure() || cancelled()`. Task 3 greps for them.
+- **Preview deployments never migrate**, and the secrets never reach the report or checkout steps. Task 3 greps for the job's `if` and checks that the secrets appear only in the `link` and `push` steps' `env`.
 
 ---
 
@@ -124,19 +124,22 @@
 
 - [ ] **Step 1: Write `migrate.yml`** from the design's sketch, with the pins from Global Constraints:
   - `on.repository_dispatch.types: [vercel.deployment.ready]`, and `permissions: {}` at the top.
-  - The job `migrate` has `if: github.event.client_payload.environment == 'production'`, `timeout-minutes: 10`, job-level `concurrency` (`migrate-production`, `cancel-in-progress: false`) and permissions `contents: read`, `statuses: write`, `actions: read`, each with the design's comment.
+  - The job `migrate` has `if: github.event.client_payload.environment == 'production'`, `timeout-minutes: 10`, job-level `concurrency` (`migrate-production`, `cancel-in-progress: false`) and permissions `contents: read` and `statuses: write`, each with the design's comment. Job `env`: `CHECK_NAME: Database migrations (production)`, `SHA` from `client_payload.git.sha`, and `RUN_URL`.
   - The steps, in order:
-    1. The status action with `name: Database migrations (production)`.
-    2. Checkout of `${{ github.event.client_payload.git.sha }}` with `persist-credentials: false`.
-    3. setup-cli `3.1.0`.
-    4. `supabase link --project-ref "$SUPABASE_PROJECT_ID"`, with `env` `SUPABASE_ACCESS_TOKEN` and `SUPABASE_PROJECT_ID` from `secrets`.
-    5. `supabase db push --remote --yes`, with all three secrets in `env`.
-    6. `Fail the check when the run was cancelled`: `if: cancelled()`, `run: exit 1`, with the design's comment.
+    1. `Report the check as pending`: `gh api --method POST --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA"` with `state=pending`, `context="$CHECK_NAME"`, a description and `target_url="$RUN_URL"`. `GH_TOKEN: ${{ github.token }}` in this step's `env` only.
+    2. Checkout of `${{ github.event.client_payload.git.sha }}` with `fetch-depth: 0` (it also fetches `main`) and `persist-credentials: false`.
+    3. `Check the deployed commit is on main`, with no secrets: fails with an `::error::` unless `git merge-base --is-ancestor "$SHA" origin/main`.
+    4. setup-cli `3.1.0`.
+    5. `supabase link --project-ref "$SUPABASE_PROJECT_ID"`, with `env` `SUPABASE_ACCESS_TOKEN` and `SUPABASE_PROJECT_ID` from `secrets`.
+    6. `supabase db push --remote --yes`, with all three secrets in `env`.
+    7. `Report the check as passed`: `if: success()`, the same call with `state=success`.
+    8. `Report the check as failed`: `if: failure() || cancelled()`, the same call with `state=failure`.
   - No `workflow_dispatch` trigger.
 - [ ] **Step 2: Check it:**
   - `npx prettier .github/workflows/migrate.yml > /dev/null`. Expected: exit 0.
-  - `grep -n "secrets\." .github/workflows/migrate.yml`. Expected: five lines, all inside steps 4 and 5.
-  - `grep -n "cancelled()\|environment == 'production'\|status@30f760c" .github/workflows/migrate.yml`. Expected: one line each.
+  - `grep -n "secrets\." .github/workflows/migrate.yml`. Expected: five lines, all inside steps 5 and 6.
+  - `grep -n "state=pending\|if: success()\|if: failure() || cancelled()\|environment == 'production'" .github/workflows/migrate.yml`. Expected: one line each.
+  - `grep -c "actions: read\|status@" .github/workflows/migrate.yml`. Expected: `0`.
 - [ ] **Step 3: Commit**
   ```bash
   git add .github/workflows/migrate.yml
@@ -192,7 +195,7 @@
   - `status: accepted`, `date:` the day it's written;
   - the title from the design;
   - the three groups of options, with the chosen one in each;
-  - the six consequences the design lists.
+  - the consequences the design lists.
 - [ ] **Step 2: Add a row** under "Stack and architecture" in the index.
 - [ ] **Step 3: Update `architecture.md`:**
   - the `supabase/` row in the folder map now covers migrations and rollbacks;
