@@ -49,7 +49,8 @@ If you know backend frameworks, these are the closest familiar terms:
 | [`messages/`](../../messages/) | The texts the screens show, in [`en.json`](../../messages/en.json), one namespace per feature ([ADR 0022](decisions/0022-keep-screen-texts-in-next-intl-messages.md)) |
 | `__tests__/` | Unit tests, next to the code they test, one file per file |
 | [`e2e/`](../../e2e/) | End-to-end tests, one spec per area ([ADR 0015](decisions/0015-test-screens-end-to-end-with-playwright-in-ci.md)) |
-| [`supabase/`](../../supabase/) | The settings for the temporary Supabase that CI starts ([ADR 0019](decisions/0019-test-login-against-a-temporary-supabase-in-ci.md)) |
+| [`supabase/`](../../supabase/) | The settings for the temporary Supabase that CI starts ([ADR 0019](decisions/0019-test-login-against-a-temporary-supabase-in-ci.md)), the database migrations in `migrations/` and their rollbacks in `rollbacks/`, and the rules for changing them in [`AGENTS.md`](../../supabase/AGENTS.md) ([ADR 0023](decisions/0023-release-migrations-through-a-deployment-check.md)) |
+| [`scripts/`](../../scripts/) | Scripts CI runs, with their unit tests in `__tests__/`: the migration file check and the round trip |
 
 ## The auth module
 
@@ -190,6 +191,26 @@ When business data arrives, such as matches, a new area follows the auth module'
 - **Text in its own namespace in `messages/en.json`**, and tests in `__tests__/` next to each file, plus an `e2e/<area>.spec.ts`.
 - **This page**, updated in the same pull request.
 
+## Releasing to production
+
+A merge to `main` builds production on Vercel, but the build goes live only after the database migrations are applied.
+
+```mermaid
+flowchart TD
+    merge[Merge to main] --> build[Vercel builds production]
+    build -->|build fails| stop[Nothing migrated, the old version stays live]
+    build -->|build ready| held[Held by the Deployment Check]
+    held -->|vercel.deployment.ready| migrate[Migrate workflow: supabase db push]
+    migrate -->|fails| failed[Check fails: the build stays held]
+    migrate -->|passes| live[Check passes: Vercel promotes the build]
+```
+
+- **Before the merge,** CI's `migrations` job checks that every migration has a rollback, and round-trips the migrations the pull request adds, or the newest one, against a temporary Supabase.
+- **After the merge,** the `Migrate` workflow in [`.github/workflows/migrate.yml`](../../.github/workflows/migrate.yml) runs only for the production deployment. It checks out the deployed commit, fails unless that commit is on `main`, applies the pending migrations, and reports the check `Database migrations (production)` that Vercel waits for.
+- **Undoing a migration** means releasing a new migration made from its rollback, through the same gate.
+
+Why it works this way: [ADR 0023](decisions/0023-release-migrations-through-a-deployment-check.md). How to write a migration, set the gate up and recover: [Change the database](../how-to/database-migrations.md).
+
 ## Environments
 
 `APP_ENV` is read only on the server, when a request arrives. It decides which auth service runs. The same build works everywhere.
@@ -210,6 +231,7 @@ The decisions behind it:
 - [ADR 0017](decisions/0017-run-in-the-eu-in-frankfurt.md): why Frankfurt
 - [ADR 0018](decisions/0018-pick-the-auth-service-with-app-env.md): why `APP_ENV`, and why a mock outside production
 - [ADR 0019](decisions/0019-test-login-against-a-temporary-supabase-in-ci.md): why CI logs in against a temporary Supabase
+- [ADR 0023](decisions/0023-release-migrations-through-a-deployment-check.md): why production waits for the migrations, and how they're undone
 
 ## Where next
 

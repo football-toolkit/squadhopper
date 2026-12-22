@@ -1,0 +1,102 @@
+name: Migrate
+
+# Applies the database migrations before Vercel promotes a production build.
+# Vercel holds each production deployment until the Deployment Check
+# "Database migrations (production)" passes. See ADR 0023 and
+# docs/how-to/database-migrations.md.
+on:
+  repository_dispatch:
+    types: [vercel.deployment.ready]
+
+permissions: {}
+
+jobs:
+  migrate:
+    # Vercel sends the event for previews too. Only production migrates.
+    if: github.event.client_payload.environment == 'production'
+    runs-on: ubuntu-latest
+    # link and push take seconds to a minute. Ten minutes leaves room for a
+    # slow pooler without letting a hang hold a release for long.
+    timeout-minutes: 10
+    # On the job, not the workflow, so skipped preview runs don't queue behind
+    # a production run. A running push is never cancelled.
+    concurrency:
+      group: migrate-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      statuses: write # to set the commit status Vercel waits for
+    env:
+      # Vercel's Deployment Checks select this name. Renaming it means
+      # updating that setting.
+      CHECK_NAME: Database migrations (production)
+      SHA: ${{ github.event.client_payload.git.sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    # Only the report steps get the token. The check fails closed: only the
+    # last two steps set "success" or "failure". If neither runs, the status
+    # stays "pending" and Vercel keeps the build held.
+    steps:
+      - name: Report the check as pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh api --method POST --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA"
+          -f state=pending -f context="$CHECK_NAME"
+          -f description="Applying the migrations" -f target_url="$RUN_URL"
+
+      # The deployed commit, not the latest main. The full history also
+      # fetches main, for the next step.
+      - name: Check out the deployed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.client_payload.git.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A preview promoted to production in Vercel would bring its branch's
+      # migrations. Only a commit on main may migrate production.
+      - name: Check the deployed commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::$SHA is not on main, so it can't migrate production. Promote a build of main instead."
+            exit 1
+          fi
+
+      - name: Set up the Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.1.0
+
+      - name: Link the production project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+        run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
+
+      # In CLI v3, db push targets the local database unless --remote is
+      # given, and a hosted push needs --yes when it can't prompt.
+      - name: Apply the migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+        run: supabase db push --remote --yes
+
+      - name: Report the check as passed
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh api --method POST --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA"
+          -f state=success -f context="$CHECK_NAME"
+          -f description="Migrations applied" -f target_url="$RUN_URL"
+
+      # A step failed, or the run was cancelled or timed out.
+      - name: Report the check as failed
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh api --method POST --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA"
+          -f state=failure -f context="$CHECK_NAME"
+          -f description="Migrations not applied: see the run" -f target_url="$RUN_URL"
