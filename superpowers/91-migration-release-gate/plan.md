@@ -157,7 +157,7 @@
 
 ### Task 4: The rules for agents
 
-**Files:** Create `supabase/AGENTS.md`. Modify `AGENTS.md` (Code section).
+**Files:** Create `supabase/AGENTS.md`, and `supabase/CLAUDE.md`, which imports it with `@AGENTS.md` (added after the second PR review: Claude Code reads `AGENTS.md` only when no `CLAUDE.md` applies, and this repo has `.claude/CLAUDE.md`). Modify `AGENTS.md` (Code section).
 
 - [ ] **Step 1: Write `supabase/AGENTS.md`** with each rule in the design's "Rules" list, worded as instructions, plus where to read a failed `migrations` run (the file check's list, or the round trip's annotation for an SQL error or its `diff`) and a link to the how-to guide (`../docs/how-to/database-migrations.md`, Task 5).
 - [ ] **Step 2: Add the pointer** as the Code section's first bullet in the root `AGENTS.md`: "Before changing anything under `supabase/`, read `supabase/AGENTS.md`."

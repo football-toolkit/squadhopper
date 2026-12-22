@@ -63,7 +63,7 @@ Confirmed as the issue says:
 - Explicit `BEGIN`/`COMMIT` breaks the runner's transaction wrapper and leaves partial changes ([KB](https://supabase.com/kb/troubleshooting/partial-migrations-and-schema-inconsistencies-from-embedded-transactions)).
 - The Free plan has no automatic backups ([KB](https://supabase.com/kb/faqs/platform/free-plan-backups)).
 - `db push` runs each migration in a transaction, together with its history row. One exception, from the CLI's notes: `CREATE INDEX CONCURRENTLY`, `VACUUM` and similar statements can't run in a transaction. The runner commits what came before them, so a failure after that point leaves a migration half applied with no history row. The round trip runs each file in one transaction, where Postgres refuses them. The owner's decision: not allowed for now, because our tables are small; revisit when a large table needs them. The file check rejects them.
-- Claude Code reads a subdirectory's `AGENTS.md` "when Claude opens a file there with the Read tool and that subdirectory has none of the three `CLAUDE.md` files of its own" ([memory](https://code.claude.com/docs/en/memory)). `supabase/` has no `CLAUDE.md`, and the root pointer covers creating new files there.
+- Claude Code reads `AGENTS.md` files only when no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` is in the working directory or above it ([memory](https://code.claude.com/docs/en/memory)). This repo has `.claude/CLAUDE.md`, so `supabase/AGENTS.md` alone would never load. A subdirectory's `CLAUDE.md` loads "once Claude reads, writes, or edits another file in that subdirectory", and a relative `@` import resolves from the importing file. So `supabase/CLAUDE.md` imports `@AGENTS.md`, and the root pointer covers creating new files there. Corrected after the second PR review.
 
 ## Approaches
 
@@ -199,7 +199,7 @@ Known limit: the comparison is exact. A rollback that adds back a column the mig
 
 ### Rules, `supabase/AGENTS.md` (new)
 
-From the issue's point 3, plus what the checks above found:
+With `supabase/CLAUDE.md` (new), which imports it for Claude Code. From the issue's point 3, plus what the checks above found:
 
 - Every schema change is a new migration plus its rollback, with the same file name, in the same PR. Never edit a migration or rollback once it's on `main`.
 - File names and the rollback's first line, as above. The PR states the data-loss line of each new rollback.
