@@ -42,7 +42,10 @@ Open the failed `migrations` job on the pull request.
   - a file that contains `CONCURRENTLY` or `VACUUM`;
   - a migration already on `main` that the pull request edits, renames or deletes (add a new migration instead);
   - an added migration older than one already on `main`, or with the same version as one on `main` or as another added one.
-- **"Round-trip the migrations" failed:** it prints a `diff` between the schema it expected and the one it got. Lines starting with `+` are left over after the rollback, and lines starting with `-` are missing. The message says which file to fix.
+- **"Round-trip the migrations" failed:** the error annotation names the file to fix and the step that failed.
+  - **An SQL error** while running the rollback, or while applying the migration a second time: psql's error is just above the annotation.
+  - **The rollback doesn't undo the migration:** a `diff` from the schema before the migration to the schema after the rollback. Lines starting with `+` are left over after the rollback. Lines starting with `-` were there before the migration and the rollback didn't put back.
+  - **The second apply differs from the first:** a `diff` from the schema after the first apply to the schema after the second. Lines starting with `+` appear only after the second apply, and lines starting with `-` only after the first. Usually the rollback left something behind that changed how the migration ran.
 
 ## One-time setup
 

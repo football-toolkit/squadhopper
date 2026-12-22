@@ -25,20 +25,24 @@ if [ "$(printf '%s\n' "$db_containers" | grep -c .)" -ne 1 ]; then
 fi
 db="$db_containers"
 
-# Dumps the local schema. Recent pg_dump versions write \restrict and
-# \unrestrict lines with a random key, so they're dropped before comparing.
+# Dumps the local schema. The CLI drops comment lines, which include the
+# \restrict lines with a random key that recent pg_dump versions write.
 dump() {
   supabase db dump -f "$1"
-  sed -i -E '/^\\(un)?restrict /d' "$1"
 }
 
 # Runs a SQL file in one transaction, stopping at the first error, as the
 # postgres role, like the CLI's migration runner. "postgres" is the local
-# stack's fixed development password, not a secret.
+# stack's fixed development password, not a secret. On an error, fails with
+# the given message after psql's own.
 run_sql() {
-  docker exec -i -e PGPASSWORD=postgres "$db" \
+  local file="$1" message="$2"
+  if ! docker exec -i -e PGPASSWORD=postgres "$db" \
     psql -h 127.0.0.1 -U postgres -d postgres \
-    -v ON_ERROR_STOP=1 --single-transaction -q -f - < "$1"
+    -v ON_ERROR_STOP=1 --single-transaction -q -f - < "$file"; then
+    echo "::error file=$file::$message" >&2
+    exit 1
+  fi
 }
 
 # Fails with the diff when two dumps differ.
@@ -80,12 +84,14 @@ for version in "$@"; do
   supabase db reset --version "$version"
   dump "$work/$version-after.sql"
 
-  run_sql "$rollback"
+  run_sql "$rollback" \
+    "Running the rollback failed: $rollback stopped at the SQL error above. Fix the rollback."
   dump "$work/$version-rolled-back.sql"
   compare "$work/$version-before.sql" "$work/$version-rolled-back.sql" \
     "$rollback doesn't undo $migration: the schema after the rollback differs from the schema before the migration (diff above). Fix the rollback."
 
-  run_sql "$migration"
+  run_sql "$migration" \
+    "The second apply failed: $migration stopped at the SQL error above when applied again after its rollback. Usually the rollback left behind something the migration creates: make the rollback remove it."
   dump "$work/$version-reapplied.sql"
   compare "$work/$version-after.sql" "$work/$version-reapplied.sql" \
     "$migration doesn't apply cleanly after its rollback: the schema differs from the first apply (diff above). Fix the rollback so it removes everything the migration adds."

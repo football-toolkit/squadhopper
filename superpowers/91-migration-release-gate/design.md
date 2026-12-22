@@ -180,7 +180,9 @@ A second job next to `checks`. It runs in parallel, so the PR's wait barely grow
    3. Run `V`'s rollback. Dump as `rolled-back`. It must equal `before`.
    4. Run `V`'s migration again. Dump as `reapplied`. It must equal `after`.
 
-   Dumps use `supabase db dump -f <file>`. Before comparing, the script drops the `\restrict` and `\unrestrict` lines that recent `pg_dump` versions write, because their key is random in every dump. On a mismatch the job fails and prints the `diff`.
+   Dumps use `supabase db dump -f <file>`. Recent `pg_dump` versions write `\restrict` and `\unrestrict` lines with a random key. CLI 3.1.0 turns them into comments and, without `--keep-comments`, drops every comment line (`pg-dump.scripts.ts` and `pg-dump.env.ts`), so the dumps compare as they are. The script's own filter for them, which never matched, was removed after the PR review.
+
+   An SQL error while running the rollback or the second apply fails with an `::error::` that names the file and the step, after psql's own message. On a mismatch the job fails and prints the `diff`.
 
    The rollback and the second apply run with `psql` against the local database, as the `postgres` role (the role the CLI's migration runner uses). They run in one transaction (`--single-transaction`) and stop at the first error (`ON_ERROR_STOP=1`), like the runner. `psql` runs inside the database container with `docker exec`, so the runner needs no Postgres client. Production never runs a rollback file directly: a revert is released as a new migration, through `db push`.
 
